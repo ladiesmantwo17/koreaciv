@@ -31,7 +31,7 @@ WATER_TABLE = [
     {"id": LAND, "name": "Land", "rule": "At least 4 of the hex's 7 sample points (centre + 6) fall on SGIS administrative-dong or Natural Earth country outlines, unless the centre is sea and the ETOPO mean is at or below sea level, or at least half its ETOPO samples are; and less than half of its WorldCover samples are permanent water."},
     {"id": OCEAN, "name": "Ocean", "color": "#1b4266", "rule": "Sea deeper than 200 m and not next to land."},
     {"id": COAST, "name": "Coast", "color": "#2d6d97", "rule": "Sea next to a land hex, or shallower than 200 m (ETOPO mean)."},
-    {"id": LAKE, "name": "Lake", "color": "#3a80b0", "rule": "A South Korean hex that is at least half WorldCover permanent water and does not touch the sea (reservoirs such as Soyang and Chungju lakes), or a water hex with Natural Earth lake points that outnumber sea points."},
+    {"id": LAKE, "name": "Lake", "color": "#3a80b0", "rule": "A South Korean hex that is at least half WorldCover permanent water, does not touch the sea and has under 10% of its ETOPO samples below sea level (reservoirs), or a water hex with Natural Earth lake points that outnumber sea points."},
 ]
 
 WATER_NOTE = (
@@ -89,6 +89,7 @@ PCT = {
 }
 COVER_STEP_KM = 0.5
 LAKE_MIN_WATER_SHARE = 0.5
+LAKE_MAX_SEA_SHARE = 0.1  # share of ETOPO samples below sea level above which a water hex is sea, not a lake
 
 
 def classify_relief(mean: float, std: float) -> int:
@@ -479,12 +480,13 @@ def build() -> None:
             pct[k][i] = round(100 * sum(counts[c] for c in codes) / land)
     print(f"    {len(lattice)} WorldCover points per hex; {no_cover} Korean hexes without land-cover samples")
 
-    # Reservoirs and wide estuaries lie inside dong outlines, so the outline test calls them land. A Korean hex that is
-    # mostly WorldCover water becomes a lake when it does not touch the sea, and sea (coast) when it does.
+    # Reservoirs, estuaries and enclosed bays lie inside dong outlines, so the outline test calls them land. A Korean
+    # hex that is mostly WorldCover water becomes a lake when it does not touch the sea and almost none of its ETOPO
+    # samples are below sea level (a reservoir's surface sits well above it); otherwise it is sea (Sacheon Bay).
     lakes = coastal = 0
     for i in range(grid.size):
         if owner[i] >= 0 and water_share[i] >= LAKE_MIN_WATER_SHARE:
-            sea_nb = any(water[j] in (OCEAN, COAST) for j in grid.neighbours(i))
+            sea_nb = any(water[j] in (OCEAN, COAST) for j in grid.neighbours(i)) or sea_share(i) >= LAKE_MAX_SEA_SHARE
             owner[i], county[i], county_samples[i], cover[i] = WATER, -1, [], 0
             for k in PCT:
                 pct[k][i] = 0
