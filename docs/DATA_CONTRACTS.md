@@ -312,132 +312,104 @@ a `check(web_dir)` (see Pipeline conventions). Shared rules:
 
 ### citizens.json (lazy)
 
-Per metro, the citizen mix for the City View's person icons, from ACS 1-year (`acs_1yr`), built by
-`pipeline/build/citizens.py`. Figures are computed in the pipeline with **largest-remainder rounding** (each row's
-figures sum exactly to its `figures` count), so the frontend only draws icons. About 950 kB: load on demand.
+Per city, the citizen mix for the City View's person icons, from KOSIS (`kosis_citizens`, ages from `_units` /
+`kosis_age`), built by `pipeline/build/citizens.py`. Figures are computed in the pipeline with **largest-remainder
+rounding** (each row's figures sum exactly to its `figures` count), so the frontend only draws icons. About 150 kB.
 
 ```jsonc
 {
-  "version": 1, "vintage": "ACS 2025 1-year", "year": 2025, "sources": ["acs_1yr"],
-  "figures": {"workforce": 20, "age": 10, "commute": 10},   // icons per row (education/nativity have no figures)
-  "rows": {"workforce": "Employed civilians 16+ by occupation", "age": "…", "commute": "…", "education": "…", "nativity": "…"},
-  "groups": {   // the categories of each row, in display order
-    "workforce": [{"key": "executive", "label": "Executives & managers", "icon": "c-executive",
-                   "lines": "C24010 004 (male lines; female = male + 36)"},
-                  {"key": "engineer"}, {"key": "scholar"}, {"key": "healer"}, {"key": "service"}, {"key": "clerk"},
-                  {"key": "farmer"}, {"key": "builder"}, {"key": "maker"}],
+  "version": 1, "vintage": "…", "year": 2025, "sources": ["kosis_citizens", "kosis_age"],
+  "figures": {"workforce": 20, "age": 10, "commute": 10},   // icons per row (education/households: rounded in the UI)
+  "rows": {"workforce": "Employed residents 15+ by occupation", "age": "…", "commute": "…", "education": "…", "households": "…"},
+  "groups": {   // the categories of each row, in display order; every entry has "label", "lines" and an "icon" id
+    "workforce": [{"key": "executive", "label": "Managers & professionals", "icon": "c-executive", "lines": "DT_1ES3A31S 05"},
+                  {"key": "clerk"}, {"key": "service"}, {"key": "farmer"}, {"key": "maker"}, {"key": "builder"}],
     "age": [{"key": "child"}, {"key": "young"}, {"key": "midlife"}, {"key": "elder"}],
-    "commute": [{"key": "drove_alone"}, {"key": "carpool"}, {"key": "transit"}, {"key": "walk"}, {"key": "other"}, {"key": "home"}],
+    "commute": [{"key": "car"}, {"key": "bus"}, {"key": "rail"}, {"key": "multi"}, {"key": "walk"}, {"key": "other"}],
     "education": [{"key": "less_than_hs"}, {"key": "high_school"}, {"key": "some_college"}, {"key": "bachelors"}, {"key": "graduate"}],
-    "nativity": [{"key": "born_in_state"}, {"key": "other_state"}, {"key": "native_abroad"}, {"key": "foreign_born"}]
-  },   // every entry has "label", "lines" and a suggested "icon" id (c-*; not yet in icons.js: fall back to a person)
+    "households": [{"key": "one_person"}, {"key": "couple"}, {"key": "family"}, {"key": "single_parent"}, {"key": "multigen"}, {"key": "other_household"}]
+  },
   "rule": {"specialist_high": 1.5, "specialist_low": 0.67, "min_share": 0.01, "max_high": 4, "max_low": 2, "text": "…"},
-  "national": { /* a row for the US (geos 0100000US); "specialists": [] and no "reliable" */ },
-  "cities": {"41940": { /* a row */ }}   // every cities.json id; a city absent from all five tables → null
+  "national": { /* a row for South Korea (sum of the provinces); "specialists": [] */ },
+  "cities": {"11000": { /* a row */ }}   // every cities.json id; null only when every row is null
 }
 // a row:
 {
-  "workforce": {"total": 1056000, "counts": {"executive": 211000, …}, "shares": {"executive": 0.2, …},
-                "figures": {"executive": 4, …}} | null,      // null when Census left the CBSA out of C24010
-  "age": {"total": …, "counts": {…}, "shares": {…}, "figures": {…}, "median": 38.4 /* B01002_001, or null */} | null,
-  "commute": {"total": …, "counts": {…}, "shares": {…}, "figures": {…}} | null,   // workers 16+ (C08301_001)
-  "education": {"total": …, "counts": {…}, "shares": {…}, "bachelors_plus": 0.57} | null,  // adults 25+
-  "nativity": {"total": …, "counts": {…}, "shares": {…}, "foreign_born": 0.42, "born_in_state": 0.31} | null,
-  "specialists": [{"row": "workforce", "key": "engineer", "share": 0.26, "national": 0.074, "ratio": 3.5}],
-  "reliable": true   // false for micropolitan areas (1-year margins of error are large there; the UI greys them)
+  "workforce": {"total": 4996600, "counts": {…}, "shares": {…}, "figures": {…}} | null,   // survey, thousands × 1000
+  "age": {"total": …, "counts": {…}, "shares": {…}, "figures": {…}, "median": 45.9} | null,
+  "commute": {"total": …, "counts": {…}, "shares": {…}, "figures": {…}, "withheld": 2} | null,   // commuters 12+
+  "education": {"total": …, "counts": {…}, "shares": {…}, "bachelors_plus": 0.48} | null,      // Korean adults 25+
+  "households": {"total": …, "counts": {…}, "shares": {…}, "one_person": 0.41} | null,
+  "specialists": [{"row": "commute", "key": "rail", "share": 0.313, "national": 0.106, "ratio": 2.95}]
 }
 ```
 
-* `counts` are whole people (rounded estimates); `shares` = count ÷ `total`, 3 decimals; every category of a row is
-  present (a category can be 0). A row is null when Census left the CBSA out of that table (2025: 15 cities have no
-  C24010 row, 10 no C08301 row) — never zeros.
-* `specialists`: categories of any row whose share is ≥ 1.5× (up to 4, strongest first) or ≤ 0.67× (up to 2,
-  strongest first) the national share; categories under 1% both in the city and nationally are skipped as noise.
-  Ratios are computed from unrounded shares. Use them for the up/down chevrons and the "great person" call-out.
+* A city adds up its si-gun-gu; the cities that are a whole province (Seoul, the metropolitan cities, Sejong) take the
+  province's sum of every table row, so Incheon's pre-2026 gu still count. A row is null when a member unit has no
+  value — never zeros. Sejong's occupations come from the survey's province table (DT_1ES3B06J).
+* Census cells: `-` is 0; `X` (withheld, a small count) counts as 0 and the row's `withheld` says how many; with
+  withheld cells `total` is the sum of the categories (not the published total), so shares add up.
+* `specialists`: as before (≥ 1.5× up to 4, ≤ 0.67× up to 2; under 1% both here and nationally skipped).
 
-Category → lines (C24010 male line, female = +36): executive 004; engineer 007; scholar 011; healer 016 + 020; service
-019 − 020; clerk 027; farmer 031; builder 030 − 031; maker 034 (they sum to `C24010_001`). Age (B01001 male, female = +24):
-child 003-006, young 007-012, midlife 013-019, elder 020-025. Commute (C08301): drove_alone 003, carpool 004, transit 008,
-walk 009, other 010, home 011 (shares of workers, not of all people). Education (C15003): less_than_hs 002-009,
-high_school 010-011, some_college 012-014, bachelors 015, graduate 016-018. Nativity (B05002): born_in_state 003,
-other_state 004, native_abroad 002 − 003 − 004, foreign_born 013. All five sums were verified to equal each table's
-total line on the national row. Labels are plain words (original names; no game's unit names).
+Category → KOSIS items. Workforce (DT_1ES3A31S, KSCO major groups as the survey publishes them): executive 05 (managers
+& professionals), clerk 30, service 35 (service & sales), farmer 60, maker 65 (craft, machine operators, assemblers),
+builder 90 (elementary). Age (`_units` age_dist): child 0–17, young 18–34, midlife 35–64, elder 65+. Commute
+(DT_1PA2503): car T103 + T104, bus T105 + T106 + T107, rail T108 + T109, multi T300, walk T101, other T102 + T110 +
+T111 + T120. Education (DT_1PM2501, 6+ minus the under-25 groups): less_than_hs T90 + T20 + T30, high_school T40,
+some_college T50 + T60 − T61, bachelors T61, graduate T70 + T80. Households (DT_1JC1515): one_person T6010, couple T2021,
+family T3021, single_parent T3031 + T3041, multigen T4011 + T5010, other_household T1010 − the others.
 
 ### districts.json (lazy)
 
-Real industry specialisation from BLS QCEW annual averages (`bls_qcew`, ~40 industry slices), as strategy-game
-districts, built by `pipeline/build/districts.py`. 2025 QCEW publishes metros as totals only, so **metro values are
-sums of member counties** (cities.json `counties`), and LQ = (metro jobs in the district's NAICS ÷ metro total covered
-jobs) ÷ (the same US ratio). The total is QCEW industry 10, all ownerships. About 670 kB: load on demand.
+Real industry specialisation from the Census on Establishments via SGIS (`sgis`, 35 KSIC codes, workers where the
+establishment is), as strategy-game districts, built by `pipeline/build/districts.py`. LQ = (city workers in the
+district's KSIC codes ÷ city workers in all industries) ÷ (the same national ratio). SGIS withholds some si-gun-gu
+values ("N/A"): those are left out and counted (`suppressed`), and the value is a lower bound. Power generation (D35,
+D351) counts workers minus establishments, to leave out one-person solar plants.
 
 ```jsonc
 {
-  "version": 1, "vintage": "BLS QCEW 2025 annual averages", "year": 2025, "sources": ["bls_qcew", "ipeds"],
-  "rule": {"min_lq": 1.25, "min_jobs": 1000, "min_share": 0.01, "specialty_lq": 3.0, "specialty_jobs": 5000, "specialty_share": 0.005, "max_per_city": 5,
-           "harbor_needs_water": true, "badge_lq": 6.0, "badge_share": 0.03, "college_share": 0.15, "text": "…(quote this in the UI)…", "county_note": "…"},
-  "catalog": [{
-    "id": "campus", "name": "Campus", "icon": "d-campus", "color": "#4a7bd0",
-    "naics": ["5417", "6113", "5415", "5132", "5182"],   // codes summed for the district's score
-    "own": [1, 2, 3, 5],                                  // QCEW ownership codes summed
-    "sub": {"5417": "Research labs", "6113": "Universities", "5132": "Software", …},  // the listed specialities
-    "badge": {"id": "scientific", "label": "Knowledge city", "labels": {"6113": "College town", "5132": "Tech city", …}},
-    "description": "…", "caveat": null        // e.g. encampment: "Civilian defense staff only; …"
-  }],
-  "industries": {"3344": {"title": "Semiconductor and other electronic component manufacturing", "us_emp": 380000}},
-  "national": {"emp": 155732363, "avg_pay": 76000},
-  "cities": {"41940": {
-    "emp": 1180000, "avg_pay": 152000, "counties": [2, 2],      // [counties with a disclosed total, member counties]
-    "top": [{"naics": "3344", "emp": 45000, "lq": 15.1, "avg_pay": 251000, "oty_pct": 0.021,
-             "suppressed": 0, "lower_bound": false}],           // up to 8 fetched industries by LQ (≥ 1,000 jobs,
-                                                                // all ownerships; the 2-digit 31_33/52/22 excluded)
-    "districts": [{"id": "campus", "lq": 2.82, "emp": 157377, "share": 0.133, "avg_pay": 190000,
-                   "sub": "5415", "sub_lq": 4.66, "sub_emp": 60000,  // strongest speciality (null if none ≥ 1,000 jobs, LQ > 1)
-                   "sub_lower_bound": false,  // the speciality's own value is a lower bound (show ≥)
-                   "via": "broad",            // "broad" (the district passes) | "specialty" (only a speciality does)
-                   "strength": 101000,        // jobs above the national norm, emp − emp/LQ: the ranking key
-                   "suppressed": 2, "lower_bound": true}],   // passing the rule, strongest first, ≤ 5
-    "badge": {"id": "scientific", "label": "Tech city", "district": "campus", "basis": "qcew",
-              "text": "Computer services: 4.7× the national share of jobs"}  // "≥4.7×" when a lower bound;
-                                                    // "Seat of government"/"Capital city" only for capital metros
-           | {"id": "scientific", "label": "College town", "district": "campus", "basis": "ipeds", "withheld": true,
-              "text": "Pennsylvania State University: R1 research university enrolment equal to 34% …"}
-           | null
-  } | null},                                                    // null: no member county has QCEW data
-  "counties": {"06085": {"emp": 1100000, "districts": [["campus", 2.9, 150000]]}}  // [id, lq, emp], same rule
-}                                                               // (no Harbor water test), every county with a total
+  "version": 1, "vintage": "Census on Establishments 2024 (SGIS)", "year": 2024, "sources": ["sgis"],
+  "rule": {"min_lq": 1.25, "min_jobs": 1000, …, "text": "…(quote this in the UI)…"},
+  "catalog": [{"id": "campus", "name": "Campus", "icon": "d-campus", "color": "#4a7bd0",
+               "ksic": ["M70", "P853", "J62", "J582", "J63"], "sub": {"M70": "Research labs", …},
+               "badge": {"id": "scientific", "label": "Knowledge city", "labels": {…}}, "description": "…", "caveat": null}],
+  "industries": {"C261": {"title": "Semiconductors", "us_emp": 160000}},   // us_emp = the national workers (kept name)
+  "national": {"emp": 25126486},
+  "cities": {"11000": {
+    "emp": 5674626, "rows": 25,                                   // SGIS rows summed
+    "top": [{"ksic": "J582", "emp": 60000, "lq": 2.6, "suppressed": 0, "lower_bound": false}],
+    "districts": [{"id": "campus", "lq": 1.9, "emp": 511000, "share": 0.09, "sub": "J582", "sub_lq": 2.6,
+                   "sub_emp": 211000, "sub_lower_bound": false, "via": "broad", "strength": 241000,
+                   "suppressed": 3, "lower_bound": true}],
+    "badge": {"id": "scientific", "label": "Knowledge city", "district": "campus", "basis": "sgis", "text": "…"} | null
+  } | null},
+  "counties": {"41110": {"emp": …, "districts": [["industrial_zone", 2.1, 90000]]}}
+}
 ```
 
-Districts (fixed ids, in this order; NAICS 2022):
+Districts (fixed ids, in this order; KSIC 11th): campus (M70, P853, J62, J582, J63), commercial_hub (K; K6612, K65),
+industrial_zone (C, B; C30 cars, C261 chips, C21 pharma, C19 refining, C24 metals, C311 ships), harbor (H50, H5292),
+theater_square (R90, J59, J60), entertainment_complex (R91, I55; R9124 casinos), aerodrome (H51, H5293, C313),
+government_plaza (O841, O842, O844, O845: public administration without defence O843), aqueduct (D35, E36; D351 power).
+No encampment (no military layer) and no IPEDS "College town" rule.
 
-| id | name | summed NAICS (own) | specialities (`sub`) | badge id |
-|---|---|---|---|---|
-| campus | Campus | 5417, 6113, 5415, 5132, 5182 (all) | research labs, universities, software, computer services, data hosting | scientific |
-| commercial_hub | Commercial hub | 52 (all) | 5231 securities, 524 insurance | commercial |
-| industrial_zone | Industrial zone | 31-33, 211, 2121 (all) | 3361 autos, 3344 chips, 3254 pharma, 3241 refining, 331 metals, 211 oil & gas, 2121 coal | industrial |
-| harbor | Harbor | 483, 4883 (all) | shipping lines, port services | maritime |
-| theater_square | Theater square | 711, 512, 516 (all) | arts & sports, film, broadcasting | cultural |
-| entertainment_complex | Entertainment complex | 713, 721 (all) | 7132 casinos, 713 amusement, 721 hotels | entertainment |
-| aerodrome | Aerodrome | 481, 4881, 3364 (all) | airlines, airport services, aerospace | aviation |
-| government_plaza | Government plaza | 921-927 (federal, state) | offices, courts/police/prisons, benefits, economic agencies, 927 space | governmental |
-| encampment | Encampment | 928110 (federal, state) | defense civilians | militaristic |
-| aqueduct | Aqueduct & dam | 22 (all) | 2211 power, 2213 water | utility |
+* **Rule**, ranking, Harbor's water test and the **badge** as in the original design (LQ ≥ 1.25 and ≥ 1,000 jobs or ≥ 1%
+  of the city's; or a speciality with LQ ≥ 3; ranked by `strength`, up to 5; an extreme district with LQ ≥ 6 and ≥ 3%
+  names the badge). A Government plaza in the capital is "Capital city".
+* Rows: SGIS answers on Statistics Korea codes; a city's 일반구 rows fold into it. Whole-province cities sum every row of
+  their province (Gwangju: statistics province 24), so Incheon's pre-2026 gu still count.
 
-* **Rule** (also in `rule.text`): a district appears when its summed LQ ≥ 1.25 and it has ≥ 1,000 jobs or ≥ 1% of the
-  metro's jobs (`via: "broad"`), or when one of its specialities has LQ ≥ 3 with ≥ 1,000 jobs (`via: "specialty"`, e.g.
-  Houston's oil and gas inside an average-sized Industrial zone: `lq` is then below 1.25). Districts are ranked by
-  `strength` (jobs above the national norm, the larger of the district's and its qualifying speciality's), so a small,
-  extreme speciality does not outrank what most of a city does; up to 5. Harbor needs a footprint hex that is water or
-  next to water, or that a world.json river crosses.
-* **Badge** = the strongest district's `badge`, unless a listed district has LQ ≥ `badge_lq` (6) and ≥ `badge_share`
-  (3%) of the metro's jobs, in which case the strongest such district (Huntsville, Alamogordo: Military town). So
-  `badge.district` is one of the city's `districts`, not always the first. The label is the speciality's nickname
-  (`labels[sub]`) when that speciality has LQ ≥ 3, else the district's generic nickname — one vocabulary of nicknames:
-  Knowledge city, Finance city, Factory town, Port city, Arts city, Resort city, Air hub, Government town, Military
-  town, Utility town. A Government plaza in the national capital (cities.json `capital`) is "Capital city".
-  `basis: "ipeds"`: when no Campus district passes because BLS withheld some of a member county's Campus rows, and R1
-  universities' IPEDS 12-month enrolment is ≥ `college_share` (15%) of the metro's population, the badge is
-  "College town" (`district: "campus"`, `withheld: true`; the campus is *not* in `districts`; State College, Ithaca,
-  Champaign, Ames …). null when no district passes and no such rule applies ("diversified").
+### gutiles.json (lazy)
+
+The City View's gu tile map, built by `pipeline/build/gutiles.py` from `_units` centroids: one pointy-top hex per member
+si-gun-gu of every city with two or more (the 7 metropolitan cities, gun included). Units keep their arrangement (north
+up); outlying gun are pulled in to just past the core. Figures come from counties.json.
+
+```jsonc
+{"version": 1, "orientation": "pointy",
+ "cities": {"11000": [{"geoid": "11110", "q": 3, "r": 2}]}}   // axial (q, r), min q and r are 0; no two units share one
+```
 * Suppressed county rows (`disclosure_code` N, published as 0) are left out of the sums: `suppressed` = how many member
   counties had a withheld part of that value, `lower_bound` = suppressed > 0 (the UI shows "≥"). A value with no
   disclosed county at all is null, never 0. Big single employers are often withheld (e.g. the University of Michigan in

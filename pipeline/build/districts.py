@@ -1,27 +1,30 @@
-"""Districts: real industry specialisation (BLS QCEW) as strategy-game districts, per metro and per county.
+"""Districts: real industry specialisation (SGIS establishment census) as strategy-game districts, per city and per
+si-gun-gu.
 
-QCEW stopped publishing metro areas by industry with the 2025 data, so a metro's jobs in an industry are the sum of
-its member counties (cities.json `counties`). Counties whose row BLS withheld for confidentiality are left out of
-the sum, so such a value is a lower bound (`suppressed` counts them, `lower_bound` flags it); a value with no
-disclosed county at all is null, never 0.
+Workers come from the Census on Establishments (sources/sgis.py), counted where they work, by KSIC code. A city's
+workers in an industry add up its si-gun-gu: for the cities that are a whole province (Seoul, Busan, …, Sejong, and
+Gwangju) every row of that province, so Incheon's pre-2026 gu still count; for a si, the rows that match its units
+(a si split into general districts comes back one row per district, "수원시 장안구"). Rows SGIS withheld for
+confidentiality are left out of a sum, so such a value is a lower bound (`suppressed` counts them, `lower_bound`
+flags it); a value with no disclosed row at all is null, never 0. A si-gun-gu missing from an answer has no
+establishment in that industry (0).
 
-Location quotient (LQ) = (metro jobs in the district's industries ÷ metro jobs in all industries) ÷ (the same
-ratio for the nation). All industries' total is QCEW industry 10, all ownerships.
+Location quotient (LQ) = (the city's workers in the district's industries ÷ its workers in all industries) ÷ (the
+same ratio for the nation). National figures are the provinces' published totals, withheld workers included.
 
 The rule (published in the file as `rule`):
-* A district's score is the LQ of the sum of its industries (`naics`, ownerships `own`).
-* It **appears** when that LQ is at least MIN_LQ and it has at least MIN_JOBS jobs or MIN_SHARE of the metro's
-  jobs ("broad"), or when one of its listed specialities (`sub`) has an LQ of at least SPECIALTY_LQ with at least
-  SPECIALTY_JOBS jobs or SPECIALTY_SHARE of the metro's jobs, and never under MIN_JOBS ("specialty": e.g. Houston's oil and gas inside a manufacturing-sized Industrial zone).
-* Districts are ranked by strength = jobs above the national norm (emp - emp / LQ), taking the larger of the
-  district's and its qualifying specialty's; up to MAX_PER_CITY are kept. (Ranking by jobs rather than by LQ
-  stops a small, extreme speciality from outranking what most of a city does.) Harbor needs a footprint hex on or next to water, or on a mapped river.
-* The city type `badge` comes from the strongest district, unless another listed district is extreme
-  (LQ >= BADGE_LQ and >= BADGE_SHARE of the metro's jobs: Huntsville's defense civilians, Elizabethtown's Fort Knox),
-  in which case the strongest such district wins. Its label is the speciality's nickname when one qualifies, else
-  the district's generic nickname (one vocabulary: 'Factory town', 'Military town', ...). When BLS withholds the
-  Campus jobs but R1 universities enrol at least COLLEGE_SHARE of the metro's population (IPEDS), the badge is
-  'College town' (basis 'ipeds', flagged `withheld`). No district → no badge ("diversified").
+* A district's score is the LQ of the sum of its industries (`ksic`).
+* It **appears** when that LQ is at least MIN_LQ and it has at least MIN_JOBS workers or MIN_SHARE of the city's
+  workers ("broad"), or when one of its listed specialities (`sub`) has an LQ of at least SPECIALTY_LQ with at least
+  SPECIALTY_JOBS workers or SPECIALTY_SHARE of the city's workers, and never under MIN_JOBS ("specialty": e.g. Geoje's
+  shipyards inside an Industrial zone).
+* Districts are ranked by strength = workers above the national norm (emp - emp / LQ), taking the larger of the
+  district's and its qualifying specialty's; up to MAX_PER_CITY are kept. Harbor needs a footprint hex on or next to
+  water, or on a mapped river.
+* The city type `badge` comes from the strongest district, unless another listed district is extreme (LQ >=
+  BADGE_LQ and >= BADGE_SHARE of the city's workers), in which case the strongest such district wins. Its label is
+  the speciality's nickname when one qualifies, else the district's generic nickname. No district → no badge
+  ("diversified").
 """
 
 from __future__ import annotations
@@ -32,163 +35,165 @@ from pathlib import Path
 from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, load_interim_payload, write_web
+from .cities import GWANGJU, WHOLE_PROVINCE
+from .stats import STATS_SIDO, Units
 
-REQUIRES = ["bls_qcew", "ipeds", "_world", "cities.json", "world.json"]
+REQUIRES = ["sgis", "_world", "korea_boundaries", "cities.json", "world.json"]
 PRODUCES = ["districts.json"]
 
 MIN_LQ = 1.25
 MIN_JOBS = 1000
 MIN_SHARE = 0.01
 SPECIALTY_LQ = 3.0
-SPECIALTY_JOBS = 5000      # a speciality alone makes a district only when it is a real share of the metro:
-SPECIALTY_SHARE = 0.005    # at least this many jobs, or this share of the metro's jobs
+SPECIALTY_JOBS = 5000      # a speciality alone makes a district only when it is a real share of the city:
+SPECIALTY_SHARE = 0.005    # at least this many workers, or this share of the city's workers
 MAX_PER_CITY = 5
 TOP_INDUSTRIES = 8
-ALL_OWN = [1, 2, 3, 5]
 BADGE_LQ = 6.0
 BADGE_SHARE = 0.03
-COLLEGE_SHARE = 0.15
 
 RULE_TEXT = (
-    f"A district appears when the jobs in its industries have a location quotient (the metro's share of jobs in "
-    f"them divided by the national share) of at least {MIN_LQ:g} and number at least {MIN_JOBS:,} or "
-    f"{MIN_SHARE:.0%} of the metro's jobs, or when one of its listed specialities has a location quotient of at "
-    f"least {SPECIALTY_LQ:g} with at least {SPECIALTY_JOBS:,} jobs or {SPECIALTY_SHARE:.1%} of the metro's jobs (and "
-    f"never fewer than {MIN_JOBS:,}). Districts are ranked by how many jobs they have "
-    f"above the national norm (jobs minus jobs divided by the quotient); up to {MAX_PER_CITY} per city. A Harbor also needs a metro hex on or next to water or a mapped "
-    f"river. Metro jobs add up the member counties (BLS publishes metros as totals only from 2025 on); counties "
-    f"BLS withheld are left out, so such values are lower bounds. The city type is named after the strongest "
-    f"district, or after a listed district with a quotient of at least {BADGE_LQ:g} and at least {BADGE_SHARE:.0%} of "
-    f"the metro's jobs when there is one, and labelled by its speciality when one passes; 'Seat of government' and "
-    f"'Capital city' go only to metros holding a state capital or the national capital. When BLS withholds the "
-    f"Campus jobs but R1 research universities enrol students numbering at least {COLLEGE_SHARE:.0%} of the metro's "
-    f"population (IPEDS 12-month headcount, which includes online students), the city type is 'College town'."
+    f"A district appears when the workers in its industries have a location quotient (the city's share of workers "
+    f"in them divided by the national share) of at least {MIN_LQ:g} and number at least {MIN_JOBS:,} or "
+    f"{MIN_SHARE:.0%} of the city's workers, or when one of its listed specialities has a location quotient of at "
+    f"least {SPECIALTY_LQ:g} with at least {SPECIALTY_JOBS:,} workers or {SPECIALTY_SHARE:.1%} of the city's workers "
+    f"(and never fewer than {MIN_JOBS:,}). Districts are ranked by how many workers they have above the national norm "
+    f"(workers minus workers divided by the quotient); up to {MAX_PER_CITY} per city. A Harbor also needs a city hex "
+    f"on or next to water or a mapped river. Workers are counted where they work (Census on Establishments); figures "
+    f"Statistics Korea withheld are left out, so such values are lower bounds. Power workers leave out the owners of "
+    f"one-person solar plants (workers minus establishments). The city type is named after the "
+    f"strongest district, or after a listed district with a quotient of at least {BADGE_LQ:g} and at least "
+    f"{BADGE_SHARE:.0%} of the city's workers when there is one, and labelled by its speciality when one passes; "
+    f"'Capital city' goes only to the national capital."
 )
 
+# KSIC titles of the codes used (sources/sgis.py CODES), in English.
+TITLES = {
+    "M70": "Research & development", "J582": "Software publishing", "J62": "Computer programming & consultancy",
+    "J63": "Information services & data processing", "P853": "Universities & colleges", "K": "Finance & insurance",
+    "K6612": "Securities & futures brokerage", "K65": "Insurance & pension funds", "C": "Manufacturing", "B": "Mining",
+    "C30": "Motor vehicles", "C261": "Semiconductors", "C21": "Pharmaceuticals", "C19": "Oil refining & coke",
+    "C24": "Basic metals (steel)", "C311": "Shipbuilding", "H50": "Water transport", "H5292": "Port & shipping services",
+    "R90": "Creative arts & culture", "J59": "Film, video & music", "J60": "Broadcasting",
+    "R91": "Sports & recreation", "I55": "Accommodation", "R9124": "Casinos & gambling", "H51": "Air transport",
+    "H5293": "Airport & air transport services", "C313": "Aircraft & spacecraft",
+    "O841": "General government administration", "O842": "Social & economic policy administration",
+    "O844": "Justice, police & public order", "O845": "Social security administration",
+    "D35": "Electricity, gas & steam", "E36": "Water supply", "D351": "Power generation",
+}
 
-def _d(id, name, color, naics, own, sub, badge, labels, description, caveat=None):
+
+def _d(id, name, color, ksic, sub, badge, labels, description, caveat=None):
     return {
-        "id": id, "name": name, "icon": "d-" + id.replace("_", "-"), "color": color, "naics": naics, "own": own,
+        "id": id, "name": name, "icon": "d-" + id.replace("_", "-"), "color": color, "ksic": ksic,
         "sub": sub, "badge": {"id": badge[0], "label": badge[1], "labels": labels},
         "description": description, "caveat": caveat,
     }
 
 
 CATALOG = [
-    _d("campus", "Campus", "#4a7bd0", ["5417", "6113", "5415", "5132", "5182"], ALL_OWN,
-       {"5417": "Research labs", "6113": "Universities", "5132": "Software", "5415": "Computer services",
-        "5182": "Data centres & hosting"},
+    _d("campus", "Campus", "#4a7bd0", ["M70", "J582", "J62", "J63", "P853"],
+       {"M70": "Research labs", "P853": "Universities", "J582": "Software", "J62": "Computer services",
+        "J63": "Data & information services"},
        ("scientific", "Knowledge city"),
-       {"5417": "Research city", "6113": "College town", "5132": "Tech city", "5415": "Tech city", "5182": "Tech city"},
-       "Science and technology: research labs, colleges and universities, software publishers, computer "
-       "services and data hosting."),
-    _d("commercial_hub", "Commercial hub", "#d0a23a", ["52"], ALL_OWN,
-       {"5231": "Securities & brokerage", "524": "Insurance"},
-       ("commercial", "Finance city"), {"5231": "Finance capital", "524": "Insurance city"},
-       "Finance and insurance: banks, securities and commodity trading, insurers."),
-    _d("industrial_zone", "Industrial zone", "#c2643a", ["31_33", "211", "2121"], ALL_OWN,
-       {"3361": "Motor vehicles", "3344": "Semiconductors", "3254": "Pharmaceuticals", "3241": "Oil refining",
-        "331": "Primary metals", "211": "Oil & gas", "2121": "Coal mining"},
+       {"M70": "Research city", "P853": "College town", "J582": "Tech city", "J62": "Tech city", "J63": "Tech city"},
+       "Science and technology: research and development, universities and colleges, software publishers, "
+       "programming and information services."),
+    _d("commercial_hub", "Commercial hub", "#d0a23a", ["K"],
+       {"K6612": "Securities & brokerage", "K65": "Insurance"},
+       ("commercial", "Finance city"), {"K6612": "Finance capital", "K65": "Insurance city"},
+       "Finance and insurance: banks, securities and futures brokers, insurers and pension funds."),
+    _d("industrial_zone", "Industrial zone", "#c2643a", ["C", "B"],
+       {"C30": "Motor vehicles", "C261": "Semiconductors", "C21": "Pharmaceuticals", "C19": "Oil refining",
+        "C24": "Steel & metals", "C311": "Shipbuilding"},
        ("industrial", "Factory town"),
-       {"3361": "Motor city", "3344": "Silicon city", "3254": "Pharma city", "3241": "Refinery town",
-        "331": "Steel town", "211": "Oil town", "2121": "Coal town"},
-       "Manufacturing plus oil and gas extraction and coal mining (the strategy-game home of power plants)."),
-    _d("harbor", "Harbor", "#2f8fb0", ["483", "4883"], ALL_OWN,
-       {"483": "Shipping lines", "4883": "Port services"},
-       ("maritime", "Port city"), {"483": "Port city", "4883": "Port city"},
-       "Water transport: shipping and barge lines, and port and harbour services (cargo handling, pilots, "
-       "marinas).", "Only for metros with a hex on or next to water or a mapped river."),
-    _d("theater_square", "Theater square", "#a15bc4", ["711", "512", "516"], ALL_OWN,
-       {"711": "Performing arts & sports", "512": "Film & recording", "516": "Broadcasting"},
-       ("cultural", "Arts city"), {"711": "Arts city", "512": "Film capital", "516": "Media city"},
-       "Culture and media: theatres, orchestras, spectator sports, film and music studios, broadcasters."),
-    _d("entertainment_complex", "Entertainment complex", "#d0508a", ["713", "721"], ALL_OWN,
-       {"7132": "Casinos", "713": "Amusement & recreation", "721": "Hotels & resorts"},
-       ("entertainment", "Resort city"), {"7132": "Casino city", "713": "Resort city", "721": "Resort city"},
-       "Leisure: theme parks, casinos, golf, ski and fitness, plus hotels and resorts. Casino hotels count as "
-       "hotels (NAICS 721120)."),
-    _d("aerodrome", "Aerodrome", "#6a8fb8", ["481", "4881", "3364"], ALL_OWN,
-       {"481": "Airlines", "4881": "Airport services", "3364": "Aerospace"},
-       ("aviation", "Air hub"), {"481": "Air hub", "4881": "Air hub", "3364": "Aerospace city"},
-       "Aviation: airlines, airport services and aerospace manufacturing."),
-    _d("government_plaza", "Government plaza", "#8a9a5b", ["921", "922", "923", "924", "925", "926", "927"], [1, 2],
-       {"921": "Government offices", "922": "Courts, police & prisons", "923": "Benefit agencies",
-        "926": "Economic agencies", "927": "Space agency"},
+       {"C30": "Motor city", "C261": "Chip city", "C21": "Pharma city", "C19": "Refinery town", "C24": "Steel town",
+        "C311": "Shipyard town"},
+       "Manufacturing plus mining (the strategy-game home of power plants)."),
+    _d("harbor", "Harbor", "#2f8fb0", ["H50", "H5292"],
+       {"H50": "Shipping lines", "H5292": "Port services"},
+       ("maritime", "Port city"), {"H50": "Port city", "H5292": "Port city"},
+       "Water transport: shipping lines, and port and harbour services (terminals, cargo handling, pilots).",
+       "Only for cities with a hex on or next to water or a mapped river."),
+    _d("theater_square", "Theater square", "#a15bc4", ["R90", "J59", "J60"],
+       {"R90": "Arts & culture", "J59": "Film & music", "J60": "Broadcasting"},
+       ("cultural", "Arts city"), {"R90": "Arts city", "J59": "Film capital", "J60": "Media city"},
+       "Culture and media: creative arts, libraries and museums, film, video and music studios, broadcasters."),
+    _d("entertainment_complex", "Entertainment complex", "#d0508a", ["R91", "I55"],
+       {"R9124": "Casinos", "R91": "Sports & recreation", "I55": "Hotels & resorts"},
+       ("entertainment", "Resort city"), {"R9124": "Casino town", "R91": "Resort city", "I55": "Resort city"},
+       "Leisure: sports facilities, theme parks, ski and golf resorts, casinos, plus hotels and other lodging."),
+    _d("aerodrome", "Aerodrome", "#6a8fb8", ["H51", "H5293", "C313"],
+       {"H51": "Airlines", "H5293": "Airport services", "C313": "Aerospace"},
+       ("aviation", "Air hub"), {"H51": "Air hub", "H5293": "Air hub", "C313": "Aerospace city"},
+       "Aviation: airlines, airport and air transport services, and aircraft and spacecraft manufacturing."),
+    _d("government_plaza", "Government plaza", "#8a9a5b", ["O841", "O842", "O844", "O845"],
+       {"O841": "Government offices", "O842": "Policy ministries", "O844": "Courts & police",
+        "O845": "Social security"},
        ("governmental", "Government town"),
-       {"921": "Government town", "922": "Government town", "923": "Government town", "926": "Government town",
-        "927": "Space city"},
-       "Federal and state public administration (NAICS 92 without national security). Local government offices "
-       "are in every county and are left out.",
-       "State universities and hospitals are not public administration (they count in Campus)."),
-    _d("encampment", "Encampment", "#8a4a3a", ["928110"], [1, 2],
-       {"928110": "Defense civilians"},
-       ("militaristic", "Military town"), {"928110": "Military town"},
-       "National security: civilian Department of Defense staff and state National Guard employees.",
-       "Civilian defense staff only: uniformed troops are not in QCEW (see the Military layer)."),
-    _d("aqueduct", "Aqueduct & dam", "#3aa0a0", ["22"], ALL_OWN,
-       {"2211": "Power utilities", "2213": "Water & sewer"},
-       ("utility", "Utility town"), {"2211": "Power town", "2213": "Waterworks town"},
-       "Utilities: electric power generation and distribution, water, sewage and gas."),
+       {"O841": "Government town", "O842": "Government town", "O844": "Government town", "O845": "Government town"},
+       "Public administration: central and local government offices, policy ministries, courts and police, social "
+       "security agencies. Foreign affairs and defence (KSIC 843) are left out.",
+       "Local government offices are in every si-gun-gu, so only a clear concentration shows."),
+    _d("aqueduct", "Aqueduct & dam", "#3aa0a0", ["D35", "E36"],
+       {"D351": "Power plants", "E36": "Waterworks"},
+       ("utility", "Utility town"), {"D351": "Power town", "E36": "Waterworks town"},
+       "Utilities: electric power generation and distribution, gas and steam supply, and water supply.",
+       "Power counts leave out one-person establishments (owner-run solar plants): workers minus establishments."),
 ]
 BY_ID = {d["id"]: d for d in CATALOG}
 IDS = [d["id"] for d in CATALOG]
 
 
+# Power: thousands of small solar plants are registered as establishments of one person (their owner), which made
+# farm towns look like power towns. Power counts leave them out: workers minus establishments (one per plant).
+NET_OF_OWNERS = {"D35", "D351"}
+
+
 class Metrics:
-    """Adds up QCEW county entries for a set of counties."""
+    """Adds up SGIS rows (Statistics Korea si-gun-gu codes) for a set of rows."""
 
-    def __init__(self, q: dict):
-        self.q = q
-        self.owns = q["owns"]
-        us_emp, us_wages, _ = q["us_total"]
-        self.us_emp, self.us_wages = us_emp, us_wages
+    def __init__(self, sg: dict):
+        self.w = {}
+        for code, vals in sg["workers"].items():
+            est = sg["establishments"][code]
+            self.w[code] = {r: (None if v is None else max(v - (est.get(r) or 0), 0)) if code in NET_OF_OWNERS else v
+                            for r, v in vals.items()}
+        self.nat = {}
+        for code, t in sg["province_totals"].items():
+            n = sum(v for v in t.values() if v is not None)
+            if code in NET_OF_OWNERS:
+                n -= sum(v for v in sg["province_establishments"][code].values() if v is not None)
+            self.nat[code] = n
+        self.us_emp = self.nat["all"]
 
-    def total(self, fips: list[str]) -> dict:
-        emp = wages = 0
-        known = 0
-        for f in fips:
-            e = self.q["totals"].get(f)
-            if e:
-                emp += e[0]
-                wages += e[1]
-                known += 1
-        return {"emp": emp if known else None, "wages": wages if known else None, "known": known}
+    def total(self, rows: list[str]) -> int | None:
+        vals = [self.w["all"][r] for r in rows if self.w["all"].get(r) is not None]
+        return sum(vals) if vals else None
 
-    def industry(self, codes: list[str], own: list[int], fips: list[str]) -> dict:
-        """{emp, wages, chg, suppressed} over counties; emp None when no county disclosed anything."""
-        emp = wages = chg = 0
-        suppressed = 0
-        disclosed = 0
-        for f in fips:
+    def industry(self, codes: list[str], rows: list[str]) -> dict:
+        """{emp, suppressed} over rows; emp None when every row with establishments was withheld."""
+        emp = suppressed = disclosed = 0
+        for r in rows:
             sup = False
             for c in codes:
-                row = self.q["counties"].get(c, {}).get(f)
-                if row is None:
-                    continue  # no establishment of any ownership: 0 jobs
-                for o in own:
-                    e = row[self.owns.index(o)]
-                    if e is None:
-                        sup = True
-                    elif e:
-                        emp += e[0]
-                        wages += e[1]
-                        chg += e[2]
+                if r not in self.w[c]:
+                    continue  # no establishment: 0 workers
+                v = self.w[c][r]
+                if v is None:
+                    sup = True
+                else:
+                    emp += v
             if sup:
                 suppressed += 1
             else:
                 disclosed += 1
         if disclosed == 0 and suppressed > 0 and emp == 0:
-            return {"emp": None, "wages": None, "chg": None, "suppressed": suppressed}
-        return {"emp": emp, "wages": wages, "chg": chg, "suppressed": suppressed}
+            return {"emp": None, "suppressed": suppressed}
+        return {"emp": emp, "suppressed": suppressed}
 
-    def us(self, codes: list[str], own: list[int]) -> int:
-        n = 0
-        for c in codes:
-            for o in own:
-                e = self.q["us"][c][self.owns.index(o)]
-                if e:
-                    n += e[0]
-        return n
+    def us(self, codes: list[str]) -> int:
+        return sum(self.nat[c] for c in codes)
 
 
 def _r(x, nd=3):
@@ -202,30 +207,30 @@ def lq(emp, total, us_emp, us_total):
 
 
 def excess(emp, q) -> float:
-    """Jobs above the national norm: emp - emp / LQ (0 when LQ <= 1)."""
+    """Workers above the national norm: emp - emp / LQ (0 when LQ <= 1)."""
     return emp * (1 - 1 / q) if emp and q and q > 1 else 0.0
 
 
-def evaluate(m: Metrics, fips: list[str], total: int | None, wet: bool = True) -> list[dict]:
-    """Every district that passes the rule for this set of counties, strongest first (max MAX_PER_CITY)."""
+def evaluate(m: Metrics, rows: list[str], total: int | None, wet: bool = True) -> list[dict]:
+    """Every district that passes the rule for this set of rows, strongest first (max MAX_PER_CITY)."""
     out = []
     if not total:
         return out
     for d in CATALOG:
         if d["id"] == "harbor" and not wet:
             continue
-        v = m.industry(d["naics"], d["own"], fips)
+        v = m.industry(d["ksic"], rows)
         if v["emp"] is None:
             continue
-        dlq = lq(v["emp"], total, m.us(d["naics"], d["own"]), m.us_emp)
+        dlq = lq(v["emp"], total, m.us(d["ksic"]), m.us_emp)
         share = v["emp"] / total
         broad = dlq is not None and dlq >= MIN_LQ and (v["emp"] >= MIN_JOBS or share >= MIN_SHARE)
         subs = []
         for code in d["sub"]:
-            s = m.industry([code], d["own"], fips)
+            s = m.industry([code], rows)
             if s["emp"] is None or s["emp"] < MIN_JOBS:
                 continue
-            slq = lq(s["emp"], total, m.us([code], d["own"]), m.us_emp)
+            slq = lq(s["emp"], total, m.us([code]), m.us_emp)
             if slq is not None and slq > 1:
                 subs.append((code, slq, s["emp"], excess(s["emp"], slq), s["suppressed"] > 0))
         special = [x for x in subs if x[1] >= SPECIALTY_LQ
@@ -237,7 +242,6 @@ def evaluate(m: Metrics, fips: list[str], total: int | None, wet: bool = True) -
         strength = max(excess(v["emp"], dlq) if broad else 0, best_sub[3] if specialty else 0)
         out.append({
             "id": d["id"], "lq": _r(dlq, 2), "emp": v["emp"], "share": _r(share, 4),
-            "avg_pay": round(v["wages"] / v["emp"]) if v["emp"] else None,
             "sub": best_sub[0] if best_sub else None, "sub_lq": _r(best_sub[1], 2) if best_sub else None,
             "sub_emp": best_sub[2] if best_sub else None,
             "sub_lower_bound": bool(best_sub[4]) if best_sub else None,
@@ -256,45 +260,7 @@ def badge_district(dists: list[dict]) -> dict | None:
     return max(extreme, key=lambda d: d["strength"]) if extreme else dists[0]
 
 
-def college_badge(univs: list[tuple[str, int]], pop, campus_withheld: bool) -> dict | None:
-    """'College town' from IPEDS when BLS withholds the Campus jobs of a metro dominated by R1 universities."""
-    if not campus_withheld or not univs or not pop:
-        return None
-    enrolled = sum(e for _, e in univs)
-    if enrolled < COLLEGE_SHARE * pop:
-        return None
-    names = ", ".join(n for n, _ in sorted(univs, key=lambda t: -t[1])[:2])
-    return {"id": "scientific", "label": "College town", "district": "campus", "basis": "ipeds", "withheld": True,
-            "text": f"{names}: R1 research university enrolment equal to {enrolled / pop:.0%} of the metro's people "
-                    f"(IPEDS, 12-month headcount). BLS withholds part of the Campus jobs here, so that district cannot be measured."}
-
-
-# State capitals of the lower 48 (city name, state): 'Seat of government' goes only to metros holding one.
-STATE_CAPITALS = [
-    ("Montgomery", "AL"), ("Phoenix", "AZ"), ("Little Rock", "AR"), ("Sacramento", "CA"), ("Denver", "CO"),
-    ("Hartford", "CT"), ("Dover", "DE"), ("Tallahassee", "FL"), ("Atlanta", "GA"), ("Boise City", "ID"),
-    ("Springfield", "IL"), ("Indianapolis", "IN"), ("Des Moines", "IA"), ("Topeka", "KS"), ("Frankfort", "KY"),
-    ("Baton Rouge", "LA"), ("Augusta", "ME"), ("Annapolis", "MD"), ("Boston", "MA"), ("Lansing", "MI"),
-    ("St. Paul", "MN"), ("Jackson", "MS"), ("Jefferson City", "MO"), ("Helena", "MT"), ("Lincoln", "NE"),
-    ("Carson City", "NV"), ("Concord", "NH"), ("Trenton", "NJ"), ("Santa Fe", "NM"), ("Albany", "NY"),
-    ("Raleigh", "NC"), ("Bismarck", "ND"), ("Columbus", "OH"), ("Oklahoma City", "OK"), ("Salem", "OR"),
-    ("Harrisburg", "PA"), ("Providence", "RI"), ("Columbia", "SC"), ("Pierre", "SD"), ("Nashville", "TN"),
-    ("Austin", "TX"), ("Salt Lake City", "UT"), ("Montpelier", "VT"), ("Richmond", "VA"), ("Olympia", "WA"),
-    ("Charleston", "WV"), ("Madison", "WI"), ("Cheyenne", "WY"),
-    ("Barre", "VT"),  # Montpelier's micro area is named after Barre
-]
-
-
-def holds_state_capital(city: dict) -> bool:
-    """True when one of the metro's named principal cities is a state capital in one of its states."""
-    full = city.get("full") or city.get("name") or ""
-    names, _, st = full.partition(", ")
-    states = set(city.get("states") or []) | set(st.split(" ")[0].split("-"))
-    parts = {p.strip() for p in names.split("-")}
-    return any(cap in parts and abbr in states for cap, abbr in STATE_CAPITALS)
-
-
-def badge_for(best: dict | None, capital: bool = False, state_capital: bool = False) -> dict | None:
+def badge_for(best: dict | None, capital: bool = False) -> dict | None:
     if not best:
         return None
     d = BY_ID[best["id"]]
@@ -303,15 +269,13 @@ def badge_for(best: dict | None, capital: bool = False, state_capital: bool = Fa
     label = d["badge"]["labels"].get(sub, d["badge"]["label"]) if use_sub else d["badge"]["label"]
     if capital and d["id"] == "government_plaza":
         label = "Capital city"
-    elif d["id"] == "government_plaza" and use_sub and sub == "921" and state_capital:
-        label = "Seat of government"
     if use_sub:
         ge = "≥" if best.get("sub_lower_bound") else ""
-        text = f"{d['sub'][sub]}: {ge}{best['sub_lq']:.1f}× the national share of jobs"
+        text = f"{d['sub'][sub]}: {ge}{best['sub_lq']:.1f}× the national share of workers"
     else:
         ge = "≥" if best.get("lower_bound") else ""
-        text = f"{d['name']}: {ge}{best['lq']:.1f}× the national share of jobs"
-    return {"id": d["badge"]["id"], "label": label, "district": d["id"], "text": text, "basis": "qcew"}
+        text = f"{d['name']}: {ge}{best['lq']:.1f}× the national share of workers"
+    return {"id": d["badge"]["id"], "label": label, "district": d["id"], "text": text, "basis": "sgis"}
 
 
 def wet_cities(cities: list[dict], world_i: dict, world: dict) -> set[str]:
@@ -338,97 +302,99 @@ def wet_cities(cities: list[dict], world_i: dict, world: dict) -> set[str]:
     return out
 
 
-def build() -> None:
-    payload = load_interim_payload("bls_qcew")
-    q = payload["data"]
-    world_i = load_interim("_world")
-    cities = json.loads((WEB_DATA / "cities.json").read_text())
-    world = json.loads((WEB_DATA / "world.json").read_text())
-    m = Metrics(q)
-    titles = q["codes"]
-    wet = wet_cities(cities, world_i, world)
-    r1 = {}
-    for i in load_interim_payload("ipeds")["data"]["institutions"].values():
-        if i.get("research") == 1 and i.get("cbsa") and i.get("enrollment"):
-            r1.setdefault(i["cbsa"], []).append((i["name"].replace("-Main Campus", ""), i["enrollment"]))
-    campus = BY_ID["campus"]
-
-    detail = [c for c in titles if c not in ("10", "31_33", "52", "22")]
-    industries = {}
-    for c in titles:
-        if c == "10":
+def unit_rows(names: dict[str, str], units: Units) -> tuple[dict[str, list[str]], list[str]]:
+    """{map unit: [SGIS row codes]} and the rows that match no unit. A general district row ("수원시 장안구")
+    belongs to its city ("수원시")."""
+    out: dict[str, list[str]] = {}
+    unmatched = []
+    for code, name in names.items():
+        if len(code) != 5:
             continue
-        us_emp = m.us([c], ALL_OWN)
-        industries[c] = {"title": titles[c], "us_emp": us_emp}
+        prov = STATS_SIDO.get(code[:2])
+        first = name.split(" ")[0]
+        u = units.match(prov, first if " " in name and first.endswith("시") else name) if prov else None
+        if u:
+            out.setdefault(u, []).append(code)
+        else:
+            unmatched.append(f"{code} {name}")
+    return out, unmatched
+
+
+def city_rows(city: dict, names: dict[str, str], by_unit: dict[str, list[str]]) -> list[str]:
+    """The SGIS rows that make up a city: a whole province's rows, Gwangju's (statistics province 24), or its units'."""
+    p = city["id"][:2]
+    if city["id"] == GWANGJU[0]:
+        return [c for c in names if len(c) == 5 and c[:2] == "24"]
+    if p in WHOLE_PROVINCE and city["id"] == f"{p}000":
+        return [c for c in names if len(c) == 5 and STATS_SIDO.get(c[:2]) == p]
+    return [r for u in city.get("counties") or [] for r in by_unit.get(u, [])]
+
+
+def build() -> None:
+    payload = load_interim_payload("sgis")
+    sg = payload["data"]
+    world_i = load_interim("_world")
+    bounds = load_interim("korea_boundaries")
+    cities = json.loads((WEB_DATA / "cities.json").read_text(encoding="utf-8"))
+    world = json.loads((WEB_DATA / "world.json").read_text(encoding="utf-8"))
+    m = Metrics(sg)
+    wet = wet_cities(cities, world_i, world)
+    by_unit, unmatched = unit_rows(sg["names"], Units(bounds["counties"]))
+    print(f"    {len(by_unit)} units matched; unmatched rows: {', '.join(unmatched) or 'none'}")
+
+    detail = [c for c in sg["codes"] if len(c) > 1 and c not in ("K",)]
+    industries = {c: {"title": TITLES[c], "us_emp": m.nat[c]} for c in sg["codes"]}
 
     out_cities: dict[str, dict] = {}
     for c in cities:
-        fips = c.get("counties") or []
-        tot = m.total(fips)
-        if tot["emp"] is None:
+        rows = city_rows(c, sg["names"], by_unit)
+        total = m.total(rows)
+        if total is None:
             out_cities[c["id"]] = None
             continue
-        total = tot["emp"]
         top = []
         for code in detail:
-            v = m.industry([code], ALL_OWN, fips)
+            v = m.industry([code], rows)
             if v["emp"] is None or v["emp"] < MIN_JOBS:
                 continue
-            ilq = lq(v["emp"], total, industries[code]["us_emp"], m.us_emp)
+            ilq = lq(v["emp"], total, m.nat[code], m.us_emp)
             if ilq is None:
                 continue
-            prev = v["emp"] - v["chg"]
-            top.append({
-                "naics": code, "emp": v["emp"], "lq": _r(ilq, 2),
-                "avg_pay": round(v["wages"] / v["emp"]) if v["emp"] else None,
-                "oty_pct": _r(v["chg"] / prev, 4) if prev > 0 else None,
-                "suppressed": v["suppressed"], "lower_bound": v["suppressed"] > 0,
-            })
+            top.append({"ksic": code, "emp": v["emp"], "lq": _r(ilq, 2),
+                        "suppressed": v["suppressed"], "lower_bound": v["suppressed"] > 0})
         top.sort(key=lambda r: -r["lq"])
-        dists = evaluate(m, fips, total, c["id"] in wet)
+        dists = evaluate(m, rows, total, c["id"] in wet)
         out_cities[c["id"]] = {
-            "emp": total, "avg_pay": round(tot["wages"] / total) if total else None,
-            "counties": [tot["known"], len(fips)],
-            "top": top[:TOP_INDUSTRIES],
-            "districts": dists,
-            "badge": None,
+            "emp": total, "rows": len(rows), "top": top[:TOP_INDUSTRIES], "districts": dists,
+            "badge": badge_for(badge_district(dists), bool(c.get("capital"))),
         }
-        withheld = (not any(d["id"] == "campus" for d in dists)
-                    and m.industry(campus["naics"], campus["own"], fips)["suppressed"] > 0)
-        out_cities[c["id"]]["badge"] = (college_badge(r1.get(c["id"], []), c.get("population"), withheld)
-                                        or badge_for(badge_district(dists), bool(c.get("capital")),
-                                                     holds_state_capital(c)))
 
     out_counties = {}
-    for f, t in sorted(q["totals"].items()):
-        if not t:
-            continue
-        dists = evaluate(m, [f], t[0], True)
-        out_counties[f] = {"emp": t[0], "districts": [[d["id"], d["lq"], d["emp"]] for d in dists]}
+    for u, rows in sorted(by_unit.items()):
+        t = m.total(rows)
+        if t:
+            out_counties[u] = {"emp": t, "districts": [[d["id"], d["lq"], d["emp"]] for d in evaluate(m, rows, t, True)]}
 
-    year = q["year"]
-    catalog = []
-    for d in CATALOG:
-        e = dict(d)
-        e["naics"] = list(d["naics"])
-        catalog.append(e)
+    catalog = [dict(d, ksic=list(d["ksic"])) for d in CATALOG]
     doc = {
         "version": 1,
-        "vintage": payload.get("vintage") or q["vintage"],
-        "year": year,
-        "sources": ["bls_qcew", "ipeds"],
+        "vintage": payload.get("vintage") or sg["vintage"],
+        "year": sg["year"],
+        "sources": ["sgis"],
         "rule": {"min_lq": MIN_LQ, "min_jobs": MIN_JOBS, "min_share": MIN_SHARE, "specialty_lq": SPECIALTY_LQ,
                  "specialty_jobs": SPECIALTY_JOBS, "specialty_share": SPECIALTY_SHARE,
                  "max_per_city": MAX_PER_CITY, "harbor_needs_water": True, "badge_lq": BADGE_LQ,
-                 "badge_share": BADGE_SHARE, "college_share": COLLEGE_SHARE, "text": RULE_TEXT,
-                 "county_note": "County districts use the same rule without the Harbor water test."},
+                 "badge_share": BADGE_SHARE, "text": RULE_TEXT,
+                 "county_note": "Si-gun-gu districts use the same rule without the Harbor water test."},
         "catalog": catalog,
         "industries": industries,
-        "national": {"emp": m.us_emp, "avg_pay": round(m.us_wages / m.us_emp)},
+        "national": {"emp": m.us_emp},
         "cities": out_cities,
         "counties": out_counties,
     }
     write_web("districts.json", doc)
+    n_badge = sum(1 for v in out_cities.values() if v and v["badge"])
+    print(f"    {len(out_cities)} cities, {n_badge} with a city type, {len(out_counties)} si-gun-gu")
 
 
 # ---------------------------------------------------------------------------------------------- check
@@ -442,7 +408,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     bad = lambda m: out.append(("FAIL", f"districts.json: {m}"))  # noqa: E731
     try:
-        doc = json.loads(p.read_text())
+        doc = json.loads(p.read_text(encoding="utf-8"))
     except ValueError as exc:
         return [("FAIL", f"districts.json: invalid JSON ({exc})")]
     if not isinstance(doc, dict):
@@ -455,7 +421,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     sp = web_dir / "sources.json"
     if sp.exists() and isinstance(doc["sources"], list):
         try:
-            known = {x.get("id") for x in json.loads(sp.read_text()) if isinstance(x, dict)}
+            known = {x.get("id") for x in json.loads(sp.read_text(encoding="utf-8")) if isinstance(x, dict)}
         except (ValueError, AttributeError):
             known = None
         if known is not None and set(doc["sources"]) - known:
@@ -471,7 +437,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     if ids != IDS:
         bad(f"catalog ids {ids} != {IDS}")
     for d in cat if isinstance(cat, list) else []:
-        for k in ("name", "icon", "color", "naics", "own", "sub", "badge", "description"):
+        for k in ("name", "icon", "color", "ksic", "sub", "badge", "description"):
             if k not in d:
                 bad(f"catalog {d.get('id')}: missing {k!r}")
     industries = doc["industries"] if isinstance(doc["industries"], dict) else {}
@@ -479,7 +445,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     city_ids = None
     if cities_path.exists():
         try:
-            city_ids = {c.get("id") for c in json.loads(cities_path.read_text()) if isinstance(c, dict)}
+            city_ids = {c.get("id") for c in json.loads(cities_path.read_text(encoding="utf-8")) if isinstance(c, dict)}
         except (ValueError, TypeError, AttributeError):
             city_ids = None
     cities = doc["cities"] if isinstance(doc["cities"], dict) else {}
@@ -514,22 +480,19 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
             if d.get("lower_bound"):
                 n_lower += 1
         for t in row.get("top") or []:
-            if t.get("naics") not in industries:
-                bad(f"city {cid}: top industry {t.get('naics')!r} not in industries")
+            if t.get("ksic") not in industries:
+                bad(f"city {cid}: top industry {t.get('ksic')!r} not in industries")
         b = row.get("badge")
         if b is not None:
             n_badge += 1
-            if b.get("basis") == "ipeds":
-                if b.get("withheld") is not True or b.get("district") != "campus":
-                    bad(f"city {cid}: an IPEDS badge must be a withheld Campus")
-            elif not dl or b.get("district") not in {d.get("id") for d in dl}:
+            if not dl or b.get("district") not in {d.get("id") for d in dl}:
                 bad(f"city {cid}: badge does not name one of its districts")
         elif dl:
             bad(f"city {cid}: districts but no badge")
     if any(lv == "FAIL" for lv, _ in out):
         return out
-    out.append(("PASS", f"districts.json: {len(cities)} cities ({n_null} without QCEW data), {n_badge} with a city "
-                        f"type, {len(doc['counties'])} counties"))
+    out.append(("PASS", f"districts.json: {len(cities)} cities ({n_null} without establishment data), {n_badge} with a city "
+                        f"type, {len(doc['counties'])} si-gun-gu"))
     out.append(("NOTE", "districts.json: cities per district: " + ", ".join(f"{k} {v}" for k, v in counts.items())))
-    out.append(("NOTE", f"districts.json: {n_lower} city districts are lower bounds (suppressed counties left out)"))
+    out.append(("NOTE", f"districts.json: {n_lower} city districts are lower bounds (withheld si-gun-gu left out)"))
     return out

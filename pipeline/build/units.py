@@ -204,6 +204,7 @@ def build() -> None:
             "land_km2": round(land, 1) if land else None,
             "population": pop, "density": ratio(pop, land, 1),
             "pop_65": pop65, "ageing": ratio(pop65, pop), "age": median_age(da) if da else None,
+            "age_dist": da,  # single-year counts 0…100+ (for the City View citizens)
             "women_20_39": w2039, "extinction": ratio(w2039, pop65, 3),
             "births": g(births), "tfr": tfr_rows[u][0] if len(tfr_rows.get(u, [])) == 1 else None,
             "earners": earners, "income": round(pay / earners) if pay is not None and earners else None,
@@ -216,7 +217,7 @@ def build() -> None:
             "employed": st["employed"],
             "home_price": prices.get(u),
         }
-    nulls = {k: sum(1 for r in out.values() if r[k] is None) for k in next(iter(out.values())) if k not in ("name_en",)}
+    nulls = {k: sum(1 for r in out.values() if r[k] is None) for k in next(iter(out.values())) if k not in ("name_en", "age_dist")}
     print(f"    null per field: { {k: v for k, v in nulls.items() if v} }")
     periods.update({"gdp": f"GRDP {stats['gdp_year']}", "labour": stats["labour_period"],
                     "growth": f"resident registration December {stats['years'][-1] - 4}–{stats['years'][-1]}"})

@@ -38,16 +38,21 @@ export const LAND = [
 const sum = (o) => Object.values(o || {}).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0);
 const HEX_AREA = (R) => (3 * Math.sqrt(3) / 2) * R * R; // km² of one hex
 
-/** Industries by jobs (ACS C24030, where residents work) with location quotients vs the nation. */
+/**
+ * Industries by jobs with location quotients vs the nation. Jobs are counted where people work (Establishment Labor
+ * Survey), so shares are of the city's jobs; agriculture is employed residents (counted where they live), so its
+ * share is of employed residents (as in the Advisors' Economy view).
+ */
 export function jobIndustries(city, nation) {
   const n = nation.nation;
-  const total = city.employed || sum(city.jobs) || 1;
-  const nTotal = n.employed || sum(n.jobs) || 1;
+  const nonFarm = (o) => Object.entries(o || {}).reduce((a, [k, v]) => a + (k !== "agriculture" && Number.isFinite(v) ? v : 0), 0);
+  const total = nonFarm(city.jobs) || 1, nTotal = nonFarm(n.jobs) || 1;
+  const base = (key, t, emp) => (key === "agriculture" ? emp || t : t);
   return Object.entries(city.jobs || {})
     .filter(([, v]) => Number.isFinite(v) && v > 0)
     .map(([key, jobs]) => {
-      const share = jobs / total;
-      const natShare = (n.jobs?.[key] || 0) / nTotal;
+      const share = jobs / base(key, total, city.employed);
+      const natShare = (n.jobs?.[key] || 0) / base(key, nTotal, n.employed);
       return {
         key, jobs, share, natShare, lq: natShare > 0 ? share / natShare : null,
         label: nation.industries?.[key] || key, short: INDUSTRY[key]?.short || key,
@@ -57,7 +62,7 @@ export function jobIndustries(city, nation) {
     .sort((a, b) => b.jobs - a.jobs);
 }
 
-/** GDP by industry (BEA CAGDP2) with shares and location quotients vs U.S. GDP shares. */
+/** GDP by industry (KOSIS GRDP) with shares and location quotients vs national GDP shares. */
 export function gdpIndustries(city, nation) {
   const g = city.gdp_by_industry;
   const ng = nation.nation.gdp_by_industry || {};
@@ -85,7 +90,7 @@ export function gdpIndustries(city, nation) {
     const missing = Object.entries(g).filter(([, v]) => v == null).map(([k]) => k);
     rows.push({
       key: "undisclosed", value: und, share: und / total, natShare: 0, lq: null, undisclosed: true, missing,
-      label: "Undisclosed by BEA", short: "Undisclosed", color: "#4a5260", icon: "lock",
+      label: "Not published", short: "Undisclosed", color: "#4a5260", icon: "lock",
     });
   }
   return rows;

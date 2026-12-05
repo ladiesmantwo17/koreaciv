@@ -30,17 +30,17 @@ export function loadPainter() {
 // Category colours (clothing / vehicle body). Picked to stay apart within a row and readable on the dark dock.
 export const CATEGORY_COLOR = {
   workforce: {
-    executive: "#3d4f86", engineer: "#2f8fc4", scholar: "#8a5bc4", healer: "#d8dde4", service: "#d07a3a",
-    clerk: "#c9a23a", farmer: "#6c9a3a", builder: "#e0b020", maker: "#8a5a3a",
+    executive: "#3d4f86", service: "#d07a3a", clerk: "#c9a23a", farmer: "#6c9a3a", builder: "#e0b020", maker: "#8a5a3a",
   },
   age: { child: "#7cc4e8", young: "#5fae6a", midlife: "#c08a4a", elder: "#a8a4b8" },
-  commute: {
-    drove_alone: "#c0503a", carpool: "#d0a040", transit: "#3a8ad0", walk: "#5fae6a", other: "#9a6ac4", home: "#c9a45c",
-  },
+  commute: { car: "#c0503a", bus: "#2f8f6a", rail: "#3a8ad0", multi: "#5fc4b0", walk: "#5fae6a", other: "#9a6ac4" },
   education: {
     less_than_hs: "#7a7f88", high_school: "#a88a5a", some_college: "#5f9ac4", bachelors: "#3a6ad0", graduate: "#7a3ac4",
   },
-  nativity: { born_in_state: "#c9a45c", other_state: "#5f9a7a", native_abroad: "#5a8ac0", foreign_born: "#c45a7a" },
+  households: {
+    one_person: "#c9a45c", couple: "#5f8fc4", family: "#4f9a6a", single_parent: "#8a6ac4", multigen: "#b0703a",
+    other_household: "#7a8a9a",
+  },
 };
 
 const SKIN = "#e9cfa4"; // one parchment tone for every figure: the rows show occupations, ages and journeys, not race
@@ -507,6 +507,10 @@ const PAINT = {
     },
   },
   commute: {
+    car(ctx, c) { car(ctx, c, 1); },
+    bus(ctx, c) { PAINT.commute.transit(ctx, c); },
+    rail(ctx, c) { PAINT.commute.transit(ctx, c); },
+    multi(ctx, c) { PAINT.commute.transit(ctx, c); },
     drove_alone(ctx, c) { car(ctx, c, 1); },
     carpool(ctx, c) { car(ctx, c, 3); },
     transit(ctx, c) {

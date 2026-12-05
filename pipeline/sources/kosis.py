@@ -366,3 +366,83 @@ class KosisCensus(Source):
                 x["adults"] = x["graduates"] = None
             out.append(x)
         return {"vintage": f"census {CENSUS_YEAR}", "year": CENSUS_YEAR, "_files": [self.HOUSING, self.EDUCATION], "rows": out}
+
+
+# ---------------------------------------------------------------- City View citizens (Phase 4)
+
+OCCUPATIONS = {  # DT_1ES3A31S (KSCO 8th, major groups as the survey publishes them) → citizens.json workforce key
+    "05": "executive", "30": "clerk", "35": "service", "60": "farmer", "65": "maker", "90": "builder"}
+SEJONG_OCCUPATIONS = {  # DT_1ES3B06J (the province table, KSCO major groups 1–9) folded the same way
+    "1": "executive", "2": "executive", "3": "clerk", "4": "service", "5": "service", "6": "farmer", "7": "maker",
+    "8": "maker", "9": "builder"}
+COMMUTE_ITEMS = ["T000", "T101", "T102", "T103", "T104", "T105", "T106", "T107", "T108", "T109", "T110", "T111", "T120",
+                 "T300"]
+EDUCATION_ITEMS = ["T10", "T20", "T30", "T40", "T50", "T60", "T61", "T70", "T80", "T90"]
+HOUSEHOLD_ITEMS = ["T1010", "T2021", "T3021", "T3031", "T3041", "T4011", "T5010", "T6010"]
+
+
+class KosisCitizens(Source):
+    info = info(
+        "kosis_citizens", "Citizens of each si-gun-gu: occupation, commuting, education and households", "Statistics Korea",
+        "101/DT_1ES3A31S, 101/DT_1ES3B06J, 101/DT_1PA2503, 101/DT_1PM2501, 101/DT_1JC1515",
+        f"Employed residents by occupation (Regional Employment Survey, {LABOUR_PERIOD[:4]} H{int(LABOUR_PERIOD[4:])}); "
+        f"commuters aged 12+ by means of transport, Korean nationals by educational attainment and age, and "
+        f"households by type ({CENSUS_YEAR} census). Sejong, which has no si-gun-gu, takes its occupations from the "
+        f"survey's province table. In the census tables '-' counts as 0; cells withheld for confidentiality ('X', "
+        f"small counts) count as 0 too and are counted per row.",
+        ["City View citizens"])
+    OCCUPATION, COMMUTE = f"occupation_{LABOUR_PERIOD}.json", f"commute_{CENSUS_YEAR}.json"
+    SEJONG = f"occupation_sejong_{LABOUR_PERIOD}.json"
+    EDUCATION, HOUSEHOLDS = f"education_{CENSUS_YEAR}.json", f"households_{CENSUS_YEAR}.json"
+    UNDER_25 = KosisCensus.UNDER_25
+
+    def fetch(self, force=False):
+        fetch_table(self, self.OCCUPATION, "101", "DT_1ES3A31S", "H", LABOUR_PERIOD, force, itmId="T1", objL1="ALL",
+                    objL2="ALL")
+        fetch_table(self, self.SEJONG, "101", "DT_1ES3B06J", "H", LABOUR_PERIOD, force, itmId="T1", objL1="2900",
+                    objL2="+".join(SEJONG_OCCUPATIONS))
+        fetch_table(self, self.COMMUTE, "101", "DT_1PA2503", "F", str(CENSUS_YEAR), force,
+                    itmId="+".join(COMMUTE_ITEMS), objL1="ALL", objL2="0", objL3="000", objL4="1")
+        fetch_table(self, self.EDUCATION, "101", "DT_1PM2501", "F", str(CENSUS_YEAR), force,
+                    itmId="+".join(EDUCATION_ITEMS), objL1="ALL", objL2="0", objL3="+".join(["000", *self.UNDER_25]))
+        fetch_table(self, self.HOUSEHOLDS, "101", "DT_1JC1515", "Y", str(CENSUS_YEAR), force,
+                    itmId="+".join(HOUSEHOLD_ITEMS), objL1="ALL")
+
+    def process(self):
+        occ: dict[str, dict] = {}
+        for file, groups in ((self.OCCUPATION, OCCUPATIONS), (self.SEJONG, SEJONG_OCCUPATIONS)):
+            for r in load(self, file):
+                if r["ITM_ID"] != "T1" or r["C2"] not in groups:
+                    continue
+                v = 0.0 if r["DT"] == "-" else number(r["DT"])  # '-': none in the sample
+                x = occ.setdefault(r["C1"], {"code": r["C1"], "name": r["C1_NM"]})
+                k = groups[r["C2"]]
+                x[k] = None if v is None or (k in x and x[k] is None) else (x.get(k) or 0) + round(v * 1000)  # thousands
+        census: dict[str, dict] = {}
+
+        def cell(r, row):
+            """A census value: '-' is 0; 'X' (withheld, a small count) is 0 and counted in the row's x_<row>."""
+            x = census.setdefault(r["C1"], {"code": r["C1"], "name": r["C1_NM"]})
+            x.setdefault(f"x_{row}", 0)
+            if r["DT"] in ("-", "X"):
+                x[f"x_{row}"] += r["DT"] == "X"
+                return x, 0.0
+            return x, number(r["DT"])
+        for r in load(self, self.COMMUTE):
+            x, v = cell(r, "commute")
+            x[f"commute_{r['ITM_ID']}"] = v
+        for r in load(self, self.EDUCATION):
+            x, v = cell(r, "education")
+            k = f"edu_{r['ITM_ID']}"
+            if v is None or (k in x and x[k] is None):
+                x[k] = None
+                continue
+            sign = 1 if r["C3"] == "000" else -1  # aged 25+ = all (6+) minus the under-25 groups
+            x[k] = (x.get(k) or 0) + sign * v
+        for r in load(self, self.HOUSEHOLDS):
+            x, v = cell(r, "households")
+            x[f"hh_{r['ITM_ID']}"] = v
+        return {"vintage": f"Regional Employment Survey {LABOUR_PERIOD[:4]} H{int(LABOUR_PERIOD[4:])}; census {CENSUS_YEAR}",
+                "occupation_period": f"{LABOUR_PERIOD[:4]} H{int(LABOUR_PERIOD[4:])}", "census_year": CENSUS_YEAR,
+                "_files": [self.OCCUPATION, self.SEJONG, self.COMMUTE, self.EDUCATION, self.HOUSEHOLDS],
+                "occupation": list(occ.values()), "census": list(census.values())}

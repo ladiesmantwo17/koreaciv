@@ -1,4 +1,4 @@
-"""citizens builder: line arithmetic, largest-remainder figures, null rows, specialists and its check()."""
+"""citizens builder: field arithmetic, largest-remainder figures, null rows, withheld cells, specialists, check()."""
 
 import json
 import tempfile
@@ -9,33 +9,22 @@ from pipeline.build import citizens as C
 
 
 def rec(scale=1.0, occupations=None, drop=()):
-    """A synthetic ACS record with every citizen table line (male and female lines filled)."""
-    r = {}
-    occ = occupations or {4: 10, 7: 5, 11: 6, 16: 4, 20: 2, 19: 12, 27: 14, 30: 6, 31: 1, 34: 8}
-    # C24010: male line n, female n + 36. 019 includes 020; 030 includes 031.
-    for line, v in occ.items():
-        r[f"C24010_{line:03d}"] = v * scale
-        r[f"C24010_{line + 36:03d}"] = v * scale
-    tot = sum(occ[l] for l in (4, 7, 11, 16, 19, 27, 30, 34)) * 2 * scale
-    r["C24010_001"] = tot
-    ages = 0
-    for line in range(3, 26):
-        r[f"B01001_{line:03d}"] = 3 * scale
-        r[f"B01001_{line + 24:03d}"] = 2 * scale
-        ages += 5 * scale
-    r["B01001_001"] = ages
-    r["B01002_001"] = 38.44
-    commute = {3: 70, 4: 9, 8: 5, 9: 3, 10: 2, 11: 11}
-    for line, v in commute.items():
-        r[f"C08301_{line:03d}"] = v * scale
-    r["C08301_001"] = 100 * scale
-    for line in range(2, 19):
-        r[f"C15003_{line:03d}"] = 10 * scale
-    r["C15003_001"] = 170 * scale
-    r.update({"B05002_001": 100 * scale, "B05002_002": 85 * scale, "B05002_003": 50 * scale,
-              "B05002_004": 33 * scale, "B05002_013": 15 * scale})
-    for t in drop:
-        for k in [k for k in r if k.startswith(t)]:
+    """A synthetic record with every citizen table field (kosis_citizens fields and a _units age distribution)."""
+    occ = occupations or {"executive": 30, "clerk": 15, "service": 20, "farmer": 5, "maker": 20, "builder": 10}
+    r = {k: v * scale for k, v in occ.items()}
+    r["age_dist"] = [2 * scale] * 101  # 18 / 17 / 30 / 36 years in the four bands
+    commute = {"T101": 13, "T102": 1, "T103": 50, "T104": 5, "T105": 10, "T106": 2, "T107": 1, "T108": 10,
+               "T109": 1, "T110": 1, "T111": 0, "T120": 1, "T300": 5}
+    r.update({f"commute_{k}": v * scale for k, v in commute.items()})
+    r["commute_T000"] = 100 * scale
+    edu = {"T90": 2, "T20": 4, "T30": 4, "T40": 30, "T50": 15, "T60": 35, "T61": 30, "T70": 8, "T80": 2}
+    r.update({f"edu_{k}": v * scale for k, v in edu.items()})
+    r["edu_T10"] = 100 * scale
+    hh = {"T6010": 36, "T2021": 18, "T3021": 25, "T3031": 2, "T3041": 7, "T4011": 2, "T5010": 0.5}
+    r.update({f"hh_{k}": v * scale for k, v in hh.items()})
+    r["hh_T1010"] = 100 * scale
+    for prefix in drop:
+        for k in [k for k in r if k.startswith(prefix) or (prefix == "occupation" and k in occ)]:
             del r[k]
     return r
 
@@ -57,70 +46,76 @@ class LargestRemainderTest(unittest.TestCase):
 
 
 class RowTest(unittest.TestCase):
-    def test_sexes_are_added_and_subtractions_applied(self):
+    def test_workforce(self):
         w = C.row(rec(), "workforce")
-        self.assertEqual(w["counts"]["executive"], 20)
-        self.assertEqual(w["counts"]["healer"], (4 + 2) * 2)
-        self.assertEqual(w["counts"]["service"], (12 - 2) * 2)
-        self.assertEqual(w["counts"]["builder"], (6 - 1) * 2)
-        self.assertEqual(w["counts"]["farmer"], 2)
-        self.assertEqual(sum(w["counts"].values()), w["total"])
+        self.assertEqual(w["counts"]["executive"], 30)
+        self.assertEqual(w["total"], 100)  # the sum of the groups
         self.assertEqual(sum(w["figures"].values()), 20)
 
     def test_other_rows(self):
         r = rec()
         age = C.row(r, "age")
-        self.assertEqual(age["counts"], {"child": 20, "young": 30, "midlife": 35, "elder": 30})
-        self.assertEqual(age["median"], 38.4)
+        self.assertEqual(age["counts"], {"child": 36, "young": 34, "midlife": 60, "elder": 72})
         self.assertEqual(sum(age["figures"].values()), 10)
+        self.assertEqual(age["median"], 50.5)
         com = C.row(r, "commute")
-        self.assertEqual(com["counts"]["home"], 11)
-        self.assertEqual(sum(com["figures"].values()), 10)
+        self.assertEqual(com["counts"], {"car": 55, "bus": 13, "rail": 11, "multi": 5, "walk": 13, "other": 3})
+        self.assertEqual(com["total"], 100)
         edu = C.row(r, "education")
         self.assertNotIn("figures", edu)
-        self.assertAlmostEqual(edu["bachelors_plus"], 40 / 170, places=3)
-        nat = C.row(r, "nativity")
-        self.assertEqual(nat["counts"]["native_abroad"], 2)
-        self.assertEqual(nat["foreign_born"], 0.15)
-        self.assertEqual(sum(nat["counts"].values()), nat["total"])
+        self.assertEqual(edu["counts"]["some_college"], 15 + 35 - 30)
+        self.assertEqual(sum(edu["counts"].values()), edu["total"])
+        self.assertAlmostEqual(edu["bachelors_plus"], 0.40)
+        hh = C.row(r, "households")
+        self.assertEqual(hh["counts"]["single_parent"], 9)
+        self.assertEqual(hh["counts"]["other_household"], round(100 - 36 - 18 - 25 - 9 - 2.5))
+        self.assertEqual(hh["one_person"], 0.36)
+
+    def test_withheld_cells_use_the_sum_of_parts(self):
+        r = rec()
+        r["commute_T109"] = 0  # 'X': withheld, counted as 0
+        r["x_commute"] = 1
+        com = C.row(r, "commute")
+        self.assertEqual(com["withheld"], 1)
+        self.assertEqual(com["total"], sum(com["counts"].values()))
+        self.assertNotIn("withheld", C.row(rec(), "commute"))
 
     def test_missing_table_is_null_not_zero(self):
-        r = rec(drop=["C24010"])
+        r = rec(drop=["occupation"])
         self.assertIsNone(C.row(r, "workforce"))
-        full = C.full_row(r, None, True)
+        full = C.full_row(r, None)
         self.assertIsNone(full["workforce"])
         self.assertIsNotNone(full["age"])
-        self.assertIsNone(C.full_row(None, None, True))
-        self.assertIsNone(C.full_row({}, None, True))
+        self.assertIsNone(C.row(rec(drop=["hh_T3031"]), "households"))
+        self.assertIsNone(C.full_row(None, None))
+        self.assertIsNone(C.full_row({}, None))
 
     def test_specialists(self):
-        nat = C.full_row(rec(), None, True)
-        city = C.full_row(rec(occupations={4: 10, 7: 20, 11: 6, 16: 4, 20: 2, 19: 12, 27: 14, 30: 6, 31: 0, 34: 1}),
-                          nat, False)
+        nat = C.full_row(rec(), None)
+        city = C.full_row(rec(occupations={"executive": 30, "clerk": 15, "service": 20, "farmer": 25, "maker": 4,
+                                           "builder": 10}), nat)
         sp = city["specialists"]
-        self.assertEqual(sp[0]["key"], "engineer")
+        self.assertEqual(sp[0]["key"], "farmer")
         self.assertGreaterEqual(sp[0]["ratio"], C.SPECIALIST_HIGH)
         self.assertTrue(any(s["key"] == "maker" and s["ratio"] <= C.SPECIALIST_LOW for s in sp))
-        self.assertFalse(city["reliable"])
         highs = [s for s in sp if s["ratio"] >= 1]
         self.assertEqual(highs, sorted(highs, key=lambda s: -s["ratio"]))
 
 
 class CheckTest(unittest.TestCase):
     def doc(self):
-        nat = C.full_row(rec(), None, True)
-        nat.pop("reliable")
-        groups = {n: [{k: v for k, v in g.items() if k != "_spec"} for g in gs] for n, gs in C.GROUPS.items()}
-        return {"version": 1, "vintage": "ACS 2025 1-year", "year": 2025, "sources": ["acs_1yr"],
+        nat = C.full_row(rec(), None)
+        groups = {n: [{k: v for k, v in g.items() if not k.startswith("_")} for g in gs] for n, gs in C.GROUPS.items()}
+        return {"version": 1, "vintage": "census 2025", "year": 2025, "sources": ["kosis_citizens"],
                 "figures": dict(C.FIGURES), "groups": groups, "national": nat,
-                "cities": {"1": C.full_row(rec(2), nat, True), "2": None}}
+                "cities": {"1": C.full_row(rec(2), nat), "2": None}}
 
     def run_check(self, doc, cities=None):
         with tempfile.TemporaryDirectory() as tmp:
             if doc is not None:
-                (Path(tmp) / "citizens.json").write_text(json.dumps(doc))
+                (Path(tmp) / "citizens.json").write_text(json.dumps(doc), encoding="utf-8")
             if cities is not None:
-                (Path(tmp) / "cities.json").write_text(json.dumps(cities))
+                (Path(tmp) / "cities.json").write_text(json.dumps(cities), encoding="utf-8")
             return C.check(Path(tmp))
 
     def test_missing_file_is_a_note(self):
@@ -132,7 +127,7 @@ class CheckTest(unittest.TestCase):
 
     def test_violations(self):
         d = self.doc()
-        d["cities"]["1"]["workforce"]["figures"]["engineer"] += 1
+        d["cities"]["1"]["workforce"]["figures"]["clerk"] += 1
         self.assertTrue(any(lv == "FAIL" for lv, _ in self.run_check(d)))
         d = self.doc()
         self.assertTrue(any(lv == "FAIL" for lv, _ in self.run_check(d, [{"id": "1"}, {"id": "3"}])))

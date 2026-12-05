@@ -14,7 +14,7 @@
 //          a figure that is "not there"), disk = null | colour (a round backing), title = "" (SVG only: accessible
 //          name), shadow = true}
 // Every figure has the same neutral, stylised skin tone (SKIN): the citizen rows describe occupations, ages, journeys,
-// schooling and birthplace, never race, so figures must not suggest one. Do not vary it by position in a row.
+// schooling and households, never race, so figures must not suggest one. Do not vary it by position in a row.
 import { bucketPx, deviceScale, getSprite, drawSprite } from "./sprites.js";
 
 const f = (n) => +n.toFixed(2);
@@ -334,6 +334,68 @@ function car(n) {
   ];
 }
 
+// A small standing person for the group figures (households): centred at cx, s = scale (1 ≈ a full figure).
+function mini(cx, s, { cloth = "cloth", hair = "short" } = {}) {
+  const w = 3.6 * s, top = 23 - 9.6 * s, hr = 2.7 * s, hy = top - hr - 0.3 * s;
+  const shapes = [
+    { d: `M${f(cx - w)} 23V${f(top + 3.2 * s)}C${f(cx - w)} ${f(top + 0.9 * s)} ${f(cx - w * 0.45)} ${f(top)} ${f(cx)} ${f(top)}S${f(cx + w)} ${f(top + 0.9 * s)} ${f(cx + w)} ${f(top + 3.2 * s)}V23Z`, fill: cloth, ink: true },
+    { d: circle(cx, hy, hr), fill: "skin", ink: true },
+  ];
+  const cap = `M${f(cx - hr)} ${f(hy - 0.2 * s)}a${f(hr)} ${f(hr)} 0 0 1 ${f(2 * hr)} 0c-${f(hr * 0.5)}-${f(hr * 0.45)}-${f(hr * 1.5)}-${f(hr * 0.45)}-${f(2 * hr)} 0Z`;
+  if (hair === "long") shapes.push({ d: `${cap}M${f(cx - hr)} ${f(hy)}v${f(hr * 1.2)}h${f(hr * 0.35)}v-${f(hr * 1.1)}ZM${f(cx + hr)} ${f(hy)}v${f(hr * 1.2)}h-${f(hr * 0.35)}v-${f(hr * 1.1)}Z`, fill: "hair" });
+  else if (hair === "grey") shapes.push({ d: cap, fill: "#e6e2da" });
+  else shapes.push({ d: cap, fill: "hair" });
+  return shapes;
+}
+const CHILD_CLOTH = "#e0a33a", ELDER_CLOTH = "#8a8f9a";
+
+// Korean rows (citizens.json): commuting by subway or train, by several modes, and households by type.
+Object.assign(CITIZEN_KINDS, {
+  rail: {
+    label: "Subway or train", row: "commute", cloth: "#3a8ad0", accent: "#bfe0f2",
+    shapes: () => [
+      { d: rrect(4, 2.6, 16, 17.6, 3.4), fill: "cloth", ink: true },
+      { d: rrect(6, 5.2, 12, 6.2, 1), fill: "accent" },
+      { d: `${circle(9.4, 9.6, 1.3)}${circle(14.6, 9.6, 1.3)}`, fill: "skin" },
+      { d: "M4 13.4h16", fill: "none", stroke: "#f2d27a", w: 1 },
+      { d: `${circle(7.6, 16.6, 1.1)}${circle(16.4, 16.6, 1.1)}`, fill: "#ffe9a8" },
+      { d: "M7.4 20.2l-2.6 2.8M16.6 20.2l2.6 2.8M2.4 23h19.2", fill: "none", stroke: "#5a5a62", w: 1.1 },
+    ],
+  },
+  multi: {
+    label: "Several modes (e.g. bus + subway)", row: "commute", cloth: "#2f8f6a", accent: "#bfe0f2",
+    shapes: () => [
+      ...CITIZEN_KINDS.transit.shapes(),
+      { d: circle(18.6, 5.2, 4.1), fill: "gold", ink: true },
+      { d: "M16.2 4h4.2l-1.2-1.2M21 6.4h-4.2l1.2 1.2", fill: "none", stroke: "#2a2a2e", w: 0.9 },
+    ],
+  },
+  one_person: {
+    label: "One person", row: "households", cloth: "#c9a45c", accent: "#f2d27a",
+    shapes: () => mini(12, 1.05),
+  },
+  couple: {
+    label: "Couple only", row: "households", cloth: "#5f8fc4", accent: "#c4706a",
+    shapes: () => [...mini(7.6, 0.9), ...mini(16.4, 0.9, { cloth: "accent", hair: "long" })],
+  },
+  family: {
+    label: "Couple with children", row: "households", cloth: "#4f9a6a", accent: "#c4706a",
+    shapes: () => [...mini(5.4, 0.85), ...mini(18.6, 0.85, { cloth: "accent", hair: "long" }), ...mini(12, 0.55, { cloth: CHILD_CLOTH })],
+  },
+  single_parent: {
+    label: "Single parent with children", row: "households", cloth: "#8a6ac4", accent: "#f2d27a",
+    shapes: () => [...mini(8.4, 0.92, { hair: "long" }), ...mini(16.6, 0.56, { cloth: CHILD_CLOTH })],
+  },
+  multigen: {
+    label: "Three generations or more", row: "households", cloth: "#b0703a", accent: "#f2d27a",
+    shapes: () => [...mini(4.8, 0.78, { cloth: ELDER_CLOTH, hair: "grey" }), ...mini(12.2, 0.88), ...mini(19.2, 0.54, { cloth: CHILD_CLOTH })],
+  },
+  other_household: {
+    label: "Other household", row: "households", cloth: "#7a8a9a", accent: "#a8743a",
+    shapes: () => [...mini(7.4, 0.82, { cloth: "accent" }), ...mini(16.6, 0.82)],
+  },
+});
+
 // Data keys and suggested icon ids → kinds.
 const ALIAS = {
   "c-executive": "executive", "c-engineer": "engineer", "c-scholar": "scholar", "c-healer": "healer", "c-service": "service",
@@ -343,6 +405,8 @@ const ALIAS = {
   "c-edu0": "less_than_hs", "c-edu1": "high_school", "c-edu2": "some_college", "c-edu3": "bachelors", "c-edu4": "graduate",
   "c-local": "born_in_state", "c-newcomer": "other_state", "c-abroad": "native_abroad", "c-immigrant": "foreign_born",
   car: "drove_alone", bike: "other", artist: "scholar", worker: "maker", adult: "midlife", senior: "elder",
+  bus: "transit", "c-rail": "rail", "c-multi": "multi", "c-hh1": "one_person", "c-hh2": "couple", "c-hh3": "family",
+  "c-hh4": "single_parent", "c-hh5": "multigen", "c-hh6": "other_household",
 };
 
 export function citizenKind(id) {
@@ -464,9 +528,9 @@ export function citizenSVG(kind, { size = 24, variant = 0, dim = false, disk = n
 
 /** Kinds of one citizens.json row, in display order (for galleries and legends). */
 export const CITIZEN_ROWS = {
-  workforce: ["executive", "engineer", "scholar", "healer", "service", "clerk", "farmer", "builder", "maker"],
+  workforce: ["executive", "clerk", "service", "farmer", "maker", "builder"],
   age: ["child", "young", "midlife", "elder"],
-  commute: ["drove_alone", "carpool", "transit", "walk", "other", "home"],
+  commute: ["car", "bus", "rail", "multi", "walk", "other"],
   education: ["less_than_hs", "high_school", "some_college", "bachelors", "graduate"],
-  nativity: ["born_in_state", "other_state", "native_abroad", "foreign_born"],
+  households: ["one_person", "couple", "family", "single_parent", "multigen", "other_household"],
 };
