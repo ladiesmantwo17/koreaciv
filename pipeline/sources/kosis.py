@@ -13,6 +13,7 @@ and Statistics Korea's older statistics codes (GRDP, employment, establishments:
 from __future__ import annotations
 
 import json
+import re
 import urllib.parse
 
 from ..core import env
@@ -49,6 +50,22 @@ SECTIONS = {
     "Q": ("health", "Health & social work"),
     "R": ("arts", "Arts, sports & recreation"),
     "S": ("other", "Membership organisations, repair & other personal services"),
+}
+
+
+# GRDP industries of the province table DT_1C91 (KSIC sections; M and N are also given separately from "MN0").
+GDP_INDUSTRIES = {
+    "A00": ("agriculture", "Agriculture, forestry & fishing"), "B00": ("mining", "Mining & quarrying"),
+    "C00": ("manufacturing", "Manufacturing"), "D00": ("utilities", "Electricity, gas & steam"),
+    "E00": ("waste", "Water, sewage & waste"), "F00": ("construction", "Construction"),
+    "G00": ("trade", "Wholesale & retail trade"), "H00": ("transportation", "Transportation & storage"),
+    "I00": ("accommodation", "Accommodation & food services"), "J00": ("information", "Information & communication"),
+    "K00": ("finance", "Finance & insurance"), "L00": ("real_estate", "Real estate"),
+    "M00": ("professional", "Professional, scientific & technical"),
+    "N00": ("admin", "Business facilities & support services"),
+    "O00": ("government", "Public administration & defence"), "P00": ("education", "Education"),
+    "Q00": ("health", "Health & social work"), "R00": ("arts", "Arts, sports & recreation"),
+    "S00": ("other", "Membership organisations, repair & other personal services"),
 }
 
 
@@ -111,20 +128,30 @@ class KosisGrdp(Source):
     info = info(
         "kosis_grdp", "Gross regional domestic product by si-gun-gu (GRDP)", "Statistics Korea",
         "101/DT_1C65_03E, 101/DT_1C91", "GRDP in current prices (million won) of every si-gun-gu, and of every "
-        "province (used where a province has no si-gun-gu rows: Sejong).",
-        ["Gold (GRDP) of cities and provinces"])
+        "province in total (used where a province has no si-gun-gu rows: Sejong) and by industry.",
+        ["Gold (GRDP) of cities and provinces", "GDP by industry (Economy advisor, City View)"])
     FILE, PROVINCES = f"grdp_{GRDP_YEAR}.json", f"grdp_provinces_{GRDP_YEAR}.json"
+    INDUSTRIES = f"grdp_industries_{GRDP_YEAR}.json"
 
     def fetch(self, force=False):
         fetch_table(self, self.FILE, "101", "DT_1C65_03E", "Y", str(GRDP_YEAR), force, itmId="Z10", objL1="ALL")
         fetch_table(self, self.PROVINCES, "101", "DT_1C91", "Y", str(GRDP_YEAR), force, itmId="T1", objL1="ALL", objL2="Z10")
+        fetch_table(self, self.INDUSTRIES, "101", "DT_1C91", "Y", str(GRDP_YEAR), force, itmId="T1", objL1="ALL",
+                    objL2="+".join(GDP_INDUSTRIES))
 
     def process(self):
         def rows(file):
             return [{"code": r["C1"], "name": r["C1_NM"], "name_en": r.get("C1_NM_ENG"),
                      "gdp": None if (v := number(r["DT"])) is None else round(v * 1e6)} for r in load(self, file)]
+        industries: dict[str, dict] = {}
+        for r in load(self, self.INDUSTRIES):
+            v = number(r["DT"])
+            industries.setdefault(r["C1"], {"code": r["C1"], "by": {}})["by"][GDP_INDUSTRIES[r["C2"]][0]] = \
+                None if v is None else round(v * 1e6)
         return {"vintage": f"GRDP {GRDP_YEAR} (current prices)", "year": GRDP_YEAR,
-                "_files": [self.FILE, self.PROVINCES], "rows": rows(self.FILE), "provinces": rows(self.PROVINCES)}
+                "_files": [self.FILE, self.PROVINCES, self.INDUSTRIES], "rows": rows(self.FILE),
+                "provinces": rows(self.PROVINCES), "industries": list(industries.values()),
+                "industry_labels": {k: label for k, label in GDP_INDUSTRIES.values()}}
 
 
 class KosisLabour(Source):
@@ -194,3 +221,148 @@ class KosisEstablishments(Source):
                     rec["jobs"][SECTIONS[sec][0]] = v
         return {"vintage": f"Establishment Labor Survey {EST_YEAR}", "year": EST_YEAR,
                 "_files": [f"{p}_{EST_YEAR}.json" for p in self.TABLES], "rows": list(rows.values())}
+
+
+# ---------------------------------------------------------------- si-gun-gu measures for lenses (Phase 3)
+
+AGE_PERIOD = "202611"  # latest month of resident registration by age: the only table already on 2026 borders
+BIRTHS_YEAR = 2025
+WAGES_YEAR = 2023
+FOREIGN_YEAR = 2024
+CENSUS_YEAR = 2025
+
+
+def _rows(src: Source, file: str, prefix: str = "") -> list[dict]:
+    """KOSIS rows as {code, name, name_en, item, c2, c3, value}, with `prefix` stripped from region codes."""
+    return [{"code": r["C1"].removeprefix(prefix), "name": r["C1_NM"], "name_en": r.get("C1_NM_ENG"),
+             "item": r["ITM_ID"], "c2": r.get("C2"), "c3": r.get("C3"), "value": number(r["DT"])}
+            for r in load(src, file)]
+
+
+class KosisAge(Source):
+    info = info(
+        "kosis_age", "Resident registration population by single year of age (주민등록 1세별 인구)",
+        "Ministry of the Interior and Safety", "101/DT_1B04006",
+        f"Registered residents of every si-gun-gu by single year of age, all and women, {AGE_PERIOD[:4]}-"
+        f"{AGE_PERIOD[4:]} (on today's borders).",
+        ["Population density, median age, share aged 65+, regional extinction risk index"])
+    FILES = {"T2": f"age_total_{AGE_PERIOD}.json", "T4": f"age_women_{AGE_PERIOD}.json"}  # two calls: each < 40k cells
+
+    def fetch(self, force=False):
+        for item, file in self.FILES.items():
+            fetch_table(self, file, "101", "DT_1B04006", "M", AGE_PERIOD, force, itmId=item, objL1="ALL", objL2="ALL")
+
+    def process(self):
+        def age(name: str) -> int | None:  # "37세" → 37, "100세 이상" → 100, "계" → None
+            digits = name.split("세")[0]
+            return int(digits) if digits.isdigit() else None
+        rows: dict[str, dict] = {}
+        for item, file in self.FILES.items():
+            for r in load(self, file):
+                a = age(r["C2_NM"])
+                if a is None:
+                    continue
+                rec = rows.setdefault(r["C1"], {"code": r["C1"], "name": r["C1_NM"], "name_en": r.get("C1_NM_ENG"),
+                                               "all": [0] * 101, "women": [0] * 101})
+                rec["all" if item == "T2" else "women"][a] = round(number(r["DT"]) or 0)
+        return {"vintage": f"resident registration by age, {AGE_PERIOD[:4]}-{AGE_PERIOD[4:]}", "period": AGE_PERIOD,
+                "_files": list(self.FILES.values()), "rows": list(rows.values())}
+
+
+class KosisBirths(Source):
+    info = info(
+        "kosis_births", "Births and total fertility rate (인구동향조사)", "Statistics Korea", "101/DT_1B81A23",
+        f"Live births and the total fertility rate of every si-gun-gu, {BIRTHS_YEAR}.", ["Fertility lens"])
+    FILE = f"births_{BIRTHS_YEAR}.json"
+
+    def fetch(self, force=False):
+        fetch_table(self, self.FILE, "101", "DT_1B81A23", "Y", str(BIRTHS_YEAR), force, itmId="T1+T2", objL1="ALL")
+
+    def process(self):
+        rows: dict[str, dict] = {}
+        for r in _rows(self, self.FILE):
+            rows.setdefault(r["code"], {"code": r["code"], "name": r["name"]})["births" if r["item"] == "T1" else "tfr"] = r["value"]
+        return {"vintage": f"vital statistics {BIRTHS_YEAR}", "year": BIRTHS_YEAR, "_files": [self.FILE], "rows": list(rows.values())}
+
+
+class KosisWages(Source):
+    info = info(
+        "kosis_wages", "Year-end settlement of wage income by si-gun-gu (근로소득 연말정산, 주소지)",
+        "National Tax Service", "133/DT_133001N_4215",
+        f"Wage earners and their total taxable pay, by the si-gun-gu where they live, {WAGES_YEAR}.", ["Income lens"])
+    FILE = f"wages_{WAGES_YEAR}.json"
+
+    def fetch(self, force=False):
+        fetch_table(self, self.FILE, "133", "DT_133001N_4215", "Y", str(WAGES_YEAR), force, itmId="T001+T002",
+                    objL1="ALL", objL2="B02")
+
+    def process(self):
+        rows: dict[str, dict] = {}
+        for r in _rows(self, self.FILE):
+            rec = rows.setdefault(r["code"], {"code": r["code"], "name": r["name"]})
+            if r["item"] == "T001":
+                rec["earners"] = r["value"]
+            else:
+                rec["pay"] = None if r["value"] is None else round(r["value"] * 1e6)  # million won → won
+        return {"vintage": f"wage income {WAGES_YEAR}", "year": WAGES_YEAR, "_files": [self.FILE], "rows": list(rows.values())}
+
+
+class KosisForeign(Source):
+    info = info(
+        "kosis_foreign", "Foreign residents of local governments (지방자치단체 외국인주민현황)",
+        "Ministry of the Interior and Safety", "110/TX_11025_A001_A",
+        f"Foreign residents (foreign nationals, naturalised citizens and their children) and total population of "
+        f"every si-gun-gu, {FOREIGN_YEAR}.", ["Foreign residents lens"])
+    FILE = f"foreign_{FOREIGN_YEAR}.json"
+
+    def fetch(self, force=False):
+        fetch_table(self, self.FILE, "110", "TX_11025_A001_A", "Y", str(FOREIGN_YEAR), force, itmId="16110AAA0",
+                    objL1="ALL", objL2="15110AA0AA+15110AA000", objL3="C001")
+
+    def process(self):
+        rows: dict[str, dict] = {}
+        for r in _rows(self, self.FILE):
+            r["code"] = re.sub(r"^.*HJG|A$", "", r["code"])  # "11101HJG31050", "1110HJG31320A" (Yeoju), "34390A" (Dangjin)
+            rows.setdefault(r["code"], {"code": r["code"], "name": r["name"]})["total" if r["c2"] == "15110AA0AA" else "foreign"] = r["value"]
+        return {"vintage": f"foreign residents {FOREIGN_YEAR}", "year": FOREIGN_YEAR, "_files": [self.FILE], "rows": list(rows.values())}
+
+
+class KosisCensus(Source):
+    info = info(
+        "kosis_census", "Population and Housing Census (인구주택총조사)", "Statistics Korea",
+        "101/DT_1PE2508, 101/DT_1PM2501",
+        f"{CENSUS_YEAR} census by si-gun-gu: households by tenure (owner-occupied), and Korean nationals by "
+        "educational attainment and age.", ["Homeownership and university graduates lenses"])
+    HOUSING, EDUCATION = f"housing_{CENSUS_YEAR}.json", f"education_{CENSUS_YEAR}.json"
+    UNDER_25 = ["010", "015", "020", "025"]  # 6–9, 10–14, 15–19, 20–24
+
+    def fetch(self, force=False):
+        fetch_table(self, self.HOUSING, "101", "DT_1PE2508", "F", str(CENSUS_YEAR), force, itmId="T10+T20",
+                    objL1="ALL", objL2="0")
+        fetch_table(self, self.EDUCATION, "101", "DT_1PM2501", "F", str(CENSUS_YEAR), force,
+                    itmId="T10+T61+T70+T80", objL1="ALL", objL2="0", objL3="+".join(["000", *self.UNDER_25]))
+
+    def process(self):
+        rows: dict[str, dict] = {}
+
+        def rec(r):
+            return rows.setdefault(r["code"], {"code": r["code"], "name": r["name"], "households": None, "owners": None,
+                                               "adults": 0.0, "graduates": 0.0, "_edu": 0})
+        for r in _rows(self, self.HOUSING):
+            rec(r)["households" if r["item"] == "T10" else "owners"] = r["value"]
+        for r in _rows(self, self.EDUCATION):
+            if r["value"] is None:
+                continue
+            x = rec(r)
+            sign = 1 if r["c3"] == "000" else -1  # aged 25+ = all (6+) minus the under-25 groups
+            if r["item"] == "T10":
+                x["adults"] += sign * r["value"]
+            else:  # graduated from a 4-year university, or in/through graduate school (which requires a degree)
+                x["graduates"] += sign * r["value"]
+            x["_edu"] += 1
+        out = []
+        for x in rows.values():
+            if not x.pop("_edu"):
+                x["adults"] = x["graduates"] = None
+            out.append(x)
+        return {"vintage": f"census {CENSUS_YEAR}", "year": CENSUS_YEAR, "_files": [self.HOUSING, self.EDUCATION], "rows": out}

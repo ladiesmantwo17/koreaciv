@@ -195,7 +195,7 @@ function reportPopulation(rep, n, st, metros) {
   rep.boards.modes = [
     { id: "abs", label: "Largest", states: rank(st, (o) => o.population), metros: rank(metros, (o) => o.population) },
     {
-      id: "rel", label: "Fastest growing", hint: `Population change${since}; metros of ${compact(METRO_MIN)}+ people.`,
+      id: "rel", label: "Fastest growing", hint: `Population change${since}; cities of ${compact(METRO_MIN)}+ people.`,
       states: rank(st, g, { fmt: signedPct, exact: (v) => signedPct(v, 2) }), metros: rank(metros, g, { fmt: signedPct, exact: (v) => signedPct(v, 2), min: METRO_MIN }),
     },
   ];
@@ -228,7 +228,7 @@ function reportUnemployment(rep, n, st, metros) {
 function reportGold(rep, nation, n, st, metros) {
   const gdp = (o) => o.gdp ?? o.yields?.gold ?? null;
   const pp = ratio(rep.total, n.population);
-  // GDP and population can come from different years (BEA GDP lags the ACS by a year): say which.
+  // GRDP and population come from different years (GRDP lags by two years): say which.
   const popYear = fin(nation.year) ? nation.year : null;
   const years = n.gdp_year && popYear && n.gdp_year !== popYear ? `${n.gdp_year} GDP ÷ ${popYear} residents` : "GDP ÷ residents";
   if (pp != null) rep.context.push(`${money(pp)} per person (${years})`);
@@ -248,16 +248,23 @@ function reportGold(rep, nation, n, st, metros) {
   rep.boards.modes = [
     { id: "abs", label: "Largest GDP", states: rank(st, gdp, { fmt: money, exact: dollars }), metros: rank(metros, gdp, { fmt: money, exact: dollars }) },
     {
-      id: "rel", label: "Per person", hint: `${years}; metros of ${compact(METRO_MIN)}+ people.`,
+      id: "rel", label: "Per person", hint: `${years}; cities of ${compact(METRO_MIN)}+ people.`,
       states: rank(st, perPerson, { fmt: money, exact: dollars }), metros: rank(metros, perPerson, { fmt: money, exact: dollars, min: METRO_MIN }),
     },
   ];
 }
 
+// Food workers are employed residents (where they live); the other job yields are establishment jobs (where they
+// work), so their shares are of the area's establishment jobs, not of its employed residents.
+const estJobs = (o) => Object.entries(o?.jobs || {}).reduce((a, [k, v]) => (k === "agriculture" || !fin(v) ? a : a + v), 0) || null;
+
 function reportJobs(rep, def, nation, n, st, metros) {
   const key = def.key;
-  const nShare = ratio(rep.total, n.employed);
-  if (nShare != null) rep.context.push(`${pct(nShare)} of the ${compact(n.employed)} employed`);
+  const resident = key === "food";
+  const base = (o) => (resident ? o?.employed : estJobs(o));
+  const baseName = resident ? "employed" : "establishment jobs";
+  const nShare = ratio(rep.total, base(n));
+  if (nShare != null) rep.context.push(`${pct(nShare)} of the ${compact(base(n))} ${baseName}`);
   const per1k = ratio(rep.total, n.population);
   if (per1k != null) rep.context.push(`${Math.round(per1k * 1000)} per 1,000 residents`);
 
@@ -267,7 +274,7 @@ function reportJobs(rep, def, nation, n, st, metros) {
     const sum = gdpOf.reduce((a, b) => a + b, 0);
     rep.context.push(`${inds.length > 1 ? "These industries produce" : "The industry produces"} ${money(sum)} of GDP (${pct(sum / n.gdp)}${n.gdp_year ? `, ${n.gdp_year}` : ""})`);
   }
-  // Worker counts are ACS (where people live); the GDP figures are BEA (where the work is done): credit both.
+  // Worker counts and GDP come from different KOSIS tables: credit both.
   if (inds.some((k) => fin(n.gdp_by_industry?.[k])) && nation.gdp_vintage && nation.gdp_vintage !== rep.source) {
     rep.source = `${rep.source ? `${rep.source} (workers); ` : ""}${nation.gdp_vintage} (GDP)`;
   }
@@ -276,19 +283,19 @@ function reportJobs(rep, def, nation, n, st, metros) {
       const v = n.jobs?.[k];
       if (!fin(v)) return null;
       const { label, full } = industryLabel(nation, k);
-      const s = ratio(v, n.employed);
+      const s = ratio(v, base(n));
       const g = n.gdp_by_industry?.[k];
       const sub = [s != null ? `${pct(s)} of all jobs` : "", fin(g) ? `GDP ${money(g)}` : ""].filter(Boolean).join(" · ");
       return { label, full, iconId: industryIcon(k), emoji: DISTRICT_ICON[k] || "•", value: v, text: compact(v), sub };
     })
     .filter(Boolean)
     .sort((a, b) => b.value - a.value);
-  if (rows.length) rep.breakdown = { title: "Workers by industry", note: "Employed residents, where they live.", groups: [{ rows }] };
+  if (rows.length) rep.breakdown = { title: "Workers by industry", note: resident ? "Employed residents, where they live." : "Establishment jobs, where people work.", groups: [{ rows }] };
 
   const y = (o) => o.yields?.[key];
-  const lq = (o) => (nShare ? ratio(ratio(y(o), o.employed), nShare) : null);
+  const lq = (o) => (nShare ? ratio(ratio(y(o), base(o)), nShare) : null);
   const shareSub = (o) => {
-    const s = ratio(y(o), o.employed);
+    const s = ratio(y(o), base(o));
     return s != null ? `${pct(s)} of jobs` : "";
   };
   const fmtLq = (v) => `×${v.toFixed(2)}`;
@@ -297,7 +304,7 @@ function reportJobs(rep, def, nation, n, st, metros) {
     { id: "abs", label: "Most workers", states: rank(st, y), metros: rank(metros, y) },
     {
       id: "rel", label: "Specialisation",
-      hint: `Share of the area's employed in ${def.label.toLowerCase()} jobs ÷ the national share (${pct(nShare)}); metros of ${compact(METRO_MIN)}+ people.`,
+      hint: `Share of the area's ${baseName} in ${def.label.toLowerCase()} jobs ÷ the national share (${pct(nShare)}); cities of ${compact(METRO_MIN)}+ people.`,
       states: rank(st, lq, { fmt: fmtLq, exact: exactLq, subOf: shareSub }), metros: rank(metros, lq, { fmt: fmtLq, exact: exactLq, subOf: shareSub, min: METRO_MIN }),
     },
   ];

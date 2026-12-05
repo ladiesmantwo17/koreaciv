@@ -83,7 +83,7 @@ def dataset():
                          ["01003", "B County", "AL", 2000, 50.0, 40.0, None, None]]}
     interim = {
         "_world": {"data": {"counties": ["01001", "01003"], "county_samples": [[0] * 7, [0] * 7, [], [1] * 7, [1] * 7, []]}},
-        "acs_5yr": {"data": {"geos": {"0500000US01001": {"B01003_001": 1000.0}, "0500000US01003": {"B01003_001": 2000.0}}}},
+        "_units": {"data": {"units": {"01001": {"population": 1000.0}, "01003": {"population": 2000.0}}}},
     }
     return {"world.json": world, "cities.json": cities, "states.json": states, "nation.json": nation,
             "lenses.json": lenses, "sources.json": sources, "resources.json": resources, "counties.json": counties}, interim
@@ -282,7 +282,7 @@ class CheckTest(unittest.TestCase):
     def _add_unsampled_county(self, web, interim, pop):
         interim["_world"]["data"]["counties"].append("01005")
         web["world.json"]["counties"].append({"geoid": "01005", "name": "C County"})
-        interim["acs_5yr"]["data"]["geos"]["0500000US01005"] = {"B01003_001": pop}
+        interim["_units"]["data"]["units"]["01005"] = {"population": pop}
 
     def test_unsampled_county_placed_is_noted(self):
         """The lens carries the unsampled county's people (ratio exactly 1), so the line is only a NOTE."""

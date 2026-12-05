@@ -97,10 +97,15 @@ A list sorted by population, descending (koreaciv: 85 cities, from KOSIS via `pi
   "population": 9299548, "employed": 4996600,           // resident registration (Dec); Regional Employment Survey
   "yields": {"food": 2700, "production": 545175, "gold": 5.53e14, "science": 1040294, "culture": 62628},  // any may be null
   "jobs": {"manufacturing": 199805, "...": null},       // workers by KSIC section (see nation.json industries)
-  "median_income": null, "median_rent": null, "home_value": null, "rent_burden": null,   // no Korean source yet: null
+  "median_income": null, "rent_burden": null,            // no Korean source: null
+  "home_value": 828500822, "median_rent": 1124244,       // R-ONE medians (sale price; monthly rent), ₩; provinces,
+                                                         // whole-province cities, Gwangju and the nation; else null
   "unemployment": 0.0362,
   "gdp": 5.53e14, "gdp_year": 2023,                      // GRDP, current won; null if unavailable
-  "gdp_by_industry": null,                               // optional; not built for Korea yet
+  "gdp_by_industry": {"manufacturing": 1.2e13, "...": 0}, // GRDP by industry (KOSIS DT_1C91, keys = nation.json
+                                                         // gdp_industries; net product taxes excluded, so the sum is
+                                                         // ~90–95% of gdp); provinces, whole-province cities, Gwangju
+                                                         // and the nation; null for other cities
   "growth": -0.0221, "growth_years": [2021, 2025],       // population change, see below
   "counties": ["11110", "11140", "..."],                 // member si-gun-gu units (world.json counties), sorted
   "footprint": [1990, 2077, "..."],                      // land cells of the city, sorted (see below)
@@ -163,7 +168,8 @@ Also, per state:
   "nation": { /* same economic shape as a city: sums of the provinces */ },
   "yields": [{"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Food", "color": "#7fbf3f",
               "unit": "workers|krw", "industries": ["agriculture"], "description": "..."}],
-  "industries": {"agriculture": "Agriculture, forestry & fishing (employed residents)", "manufacturing": "Manufacturing"}
+  "industries": {"agriculture": "Agriculture, forestry & fishing (employed residents)", "manufacturing": "Manufacturing"},
+  "gdp_industries": {"agriculture": "Agriculture, forestry & fishing", "government": "Public administration & defence"}
 }
 ```
 
@@ -174,66 +180,55 @@ Also, per state:
 
 ## lenses.json
 
-Produced by `pipeline/build/lenses.py`.
+Produced by `pipeline/build/lenses.py` from the `_units` interim (`pipeline/build/units.py`: KOSIS tables matched to
+the 230 si-gun-gu of 2026) and world.json land cover.
 
 ```jsonc
 {
-  "vintage": "ACS 2024 5-year",
-  "groups": [{"id": "people", "name": "People"}, {"id": "prosperity", "name": "Prosperity"}, {"id": "knowledge", "name": "Knowledge"},
-             {"id": "life", "name": "Daily life"}, {"id": "land", "name": "Land"}],
+  "vintage": "KOSIS: resident registration by age, 2026-11; …; census 2025",
+  "groups": [{"id": "people", "name": "People"}, {"id": "prosperity", "name": "Prosperity"},
+             {"id": "knowledge", "name": "Knowledge"}, {"id": "land", "name": "Land"}],
   "lenses": [{
     "id": "density", "group": "people", "name": "Population", "icon": "l-people", "emoji": "👥",
-    "unit": "people / km²", "format": "int|usd|pct|float|minutes|years",   // pct values are 0..1 fractions
-    "scale": "log|linear", "domain": [1, 2000],   // 2nd-98th percentile of the hex values, computed at build time "ramp": ["#..", "..."], "higher_is": "good|bad|neutral",
-    "source": "acs_5yr", "description": "...",
-    "values": [number|null],       // per cell; null on non-US cells
-    "note": "..."                  // optional: a short caveat the legend always shows (e.g. what a count does not measure)
+    "unit": "people / km²", "format": "int|krw|pct|float|minutes|years|category",   // pct values are fractions (-1..1)
+    "scale": "log|linear", "domain": [1, 2000],   // 2nd–98th percentile of the hex values, unless the lens fixes it
+    "ramp": ["#..", "..."], "higher_is": "good|bad|neutral",
+    "source": "kosis_age", "description": "...",
+    "values": [number|null],       // per cell; null off South Korea
+    "note": "..."                  // optional: a short caveat the legend always shows
   }]
 }
 ```
 
-**Categorical lenses** (`"format": "category"`): each value is an integer index into `categories` (or null);
-`"categories": [{"id": "catholic", "name": "Catholic", "color": "#…", "description"?: "…"}]` (≥ 2), `ramp` = the
-categories' colours in the same order, `"scale": "linear"`, `"domain": [0, n - 1]` (so the ramp stops land exactly on the
-colours). The legend shows swatches (click one to show only it) and tooltips show the category name. `check` enforces all
-of this.
+Spreading: a si-gun-gu's population is spread over its hexes by its share of sample points (world.py); a gu that no
+sample hits goes in full to the hex holding its centroid (or the nearest land hex). `density` = people ÷ the hex's land
+area, so Σ density × land area equals the si-gun-gu total (`check` holds it to ±0.5%). Every other si-gun-gu lens is
+the population-weighted mean of the units in the hex.
 
-**County lenses from the Religion Census, CDC PLACES, FEMA and ACS veterans** (ids are a contract with the frontend, which may link to them):
-
-| id | group | format | values | note (legend caveat) |
+| id | group | format | measure (period) | source |
 |---|---|---|---|---|
-| `faith` | `faith` (group "Faith") | `float`, unit `adherents per 100 residents`, domain clamped to `[0, 100]` | 2020 U.S. Religion Census adherents ÷ 2020 population × 100 (compute it; do not trust the RATE columns), per county spread to hexes like the other county lenses. Can exceed 100 (adherents are counted where the congregation is) | required: counts congregations' adherents where they worship, not residents' beliefs; about half of Americans are counted; some traditions (notably historically Black churches) are under-reported; 2020 data |
-| `faith_tradition` | `faith` | `category`: `evangelical`, `mainline`, `black_protestant`, `catholic`, `orthodox`, `lds`, `other` (Latter-day Saints split out of ARDA's "Other") | the county's largest tradition by adherents; null where no adherents were reported | same caveat |
-| `amenities` | `life` | `float`, unit `index`, `higher_is: good` | 100 − 10 × mean z-score of the CDC PLACES age-adjusted shares of frequent mental distress, depression, fair/poor health and no leisure-time activity (state the exact recipe in `description`); null where PLACES has no BRFSS core data (all of KY and PA in the 2025 release): never imputed | required: model-based estimates, not a happiness survey |
-| `disasters` | `hazards` (group "Hazards") | `int`, unit `declarations` | distinct FEMA major-disaster (DR) declarations naming the county since 2000 (Biological/COVID excluded; deduplicated by disaster number) | required: a declaration is an administrative act, not a measure of damage |
-| `veterans` | `people` | `pct` (0..1) | ACS 5-year `B21001_002 / B21001_001` (veterans among civilian adults 18+) | |
+| `density` | people | int, log | registered residents ÷ land (2026-11) | `kosis_age` |
+| `growth` | people | pct, **domain fixed [-0.15, 0.15]**, diverging | change in residents, Dec 2021 → Dec 2025 | `kosis_population` |
+| `age` | people | years | median age, from single-year counts (2026-11) | `kosis_age` |
+| `ageing` | people | pct | share aged 65+ (2026-11) | `kosis_age` |
+| `extinction` | people | float, **domain fixed [0, 1.5]**, higher_is good | women 20–39 ÷ residents 65+ (2026-11); `note` gives the 0.5 / 0.2 thresholds | `kosis_age` |
+| `tfr` | people | float | total fertility rate (2025) | `kosis_births` |
+| `foreign_born` | people | pct | foreign residents ÷ all residents (2024) | `kosis_foreign` |
+| `income` | prosperity | krw | average taxable pay per wage earner, where they live (2023) | `kosis_wages` |
+| `gdp_pc` | prosperity | krw, log | GRDP (2023) ÷ residents (2023) | `kosis_grdp` |
+| `unemployment` | prosperity | pct, higher_is bad | unemployed ÷ labour force (2025 H2) | `kosis_labour` |
+| `homeownership` | prosperity | pct | households in their own home ÷ households (2025 census) | `kosis_census` |
+| `home_price` | prosperity | pct, **domain fixed [-0.3, 0.3]**, diverging | change in the R-ONE sale price index of all housing, Oct 2021 → Oct 2026; null where R-ONE has no index (74 of 82 gun, Incheon's new gu) | `rone` |
+| `bachelors` | knowledge | pct, higher_is good | Korean nationals 25+ with a 4-year degree or higher ÷ all 25+ (2025 census) | `kosis_census` |
+| `forest`, `farmland`, `developed` | land | pct | world.json `pct` (forest; crop + pasture; developed) ÷ 100 | `worldcover` |
 
-Connecticut: the map's counties are the 2022 planning regions (`09110`…`09190`). Sources on the 8 legacy counties (USRC,
-FEMA) need an overlap crosswalk, or CT stays null and the lens `note`/`description` says so.
+Only the age table is on 2026 borders. In the others, Incheon's four new gu (제물포구, 영종구, 서해구, 검단구) have no
+row and stay **null** (never estimated); those lenses carry a `note` saying so. `lenses.py` `check(web_dir)` verifies
+the fixed domains and prints each lens's range.
 
-**As built** (`pipeline/build/lenses.py` `community_lenses`, appended after the land lenses so the
-existing lenses keep their array positions; every county value is spread to hexes with the same population weights as
-the other county lenses, and the county formulas are shared with counties.json):
-
-* `faith` (source `usrc_2020`): county `adherents / POP2020 × 100` (1 decimal); hex = population-weighted mean;
-  `domain` fixed `[0, 100]` (no percentile note); counties can exceed 100 (max ≈ 450). **CT is null** (USRC's 8 old
-  counties are not apportioned: no town-level adherent counts exist), as are the two counties with a blank total.
-* `faith_tradition` (`usrc_2020`): categories in this order `evangelical, mainline, black_protestant, catholic, orthodox,
-  lds, other` (each `{id, name, color, description}`; `other` = ARDA "Other" minus Latter-day Saints). Hex value = the
-  tradition with the most adherents after summing each county's adherents × the share of the county in the hex; null
-  where none were reported. Icon `l-faith-tradition`, name "Largest tradition".
-* `amenities` (`cdc_places`), **named "Wellbeing"** (the id stays `amenities` for URLs and icons; the description says
-  it stands in for the strategy-game Amenities): `100 − 10 × mean(z)` over `mhlth, depression, ghlth, lpa` (`_adjprev`), z against the
-  unweighted mean ± SD of all mapped counties that have all four (the values are printed in `description`); unit
-  `index (100 = average county)`, 1 decimal. Null for KY, PA (and Loving County, TX). PLACES already uses CT planning
-  regions.
-* `disasters` (`fema_declarations`): hex = population-weighted mean of the county counts **rounded to a whole number**
-  (`format: int`); no nulls (0 = no declaration, a real zero). CT regions count a disaster declared for any old county
-  they overlap (Census town crosswalk `ct_cou_to_cousub_crosswalk.xlsx`).
-* `veterans` (`acs_5yr`): pct, 4 decimals; no `note`.
-* Icons (fall back to the emoji until `web/js/icons.js` has them): `l-faith` 🕍, `l-faith-tradition` ⛪, `l-amenities` 🎭,
-  `l-disasters` 🌪️, `l-veterans` 🎖️. Groups `faith` and `hazards` sit between `life` and `land`.
-* `lenses.py` defines `check(web_dir)` (presence, required notes, faith domain, a short coverage summary).
+**Categorical lenses** (`"format": "category"`, none built yet): each value is an integer index into `categories`
+(or null); `"categories": [{"id", "name", "color", "description"?}]` (≥ 2), `ramp` = their colours in order,
+`"scale": "linear"`, `"domain": [0, n - 1]`. `check` enforces this.
 
 ## resources.json
 
@@ -269,38 +264,33 @@ additive: oil and gas items each carry their whole play's area, so summing them 
 
 ## counties.json
 
-One row per county on the map (the lower 48 + DC, world.json `counties` order), **column-oriented**:
+One row per si-gun-gu on the map (world.json `counties` order), **column-oriented**, built by
+`pipeline/build/counties.py` from the same `_units` interim as the lenses:
 
 ```jsonc
 {
-  "vintage": "ACS 2024 5-year",
+  "vintage": "KOSIS: resident registration by age, 2026-11; census 2025",
   "fields": [{"key": "population", "label": "Population", "format": "int", "unit": "people", "higher_is": "neutral",
-              "source": "acs_5yr", "description": "..."}],    // one entry per column, in column order
-  "columns": ["geoid", "name", "state", "population", "land_km2", "density", "income", "home_value", "poverty",
-              "median_age", "foreign_born", "bachelors", "broadband", "commute", "homeownership", "uninsured",
-              "forest", "crop", "pasture", "developed", "cbsa", "cell"],
-  "rows": [["01001", "Autauga County", "AL", 59285, 1539.6, 38.5, 69841, 197900, 0.11, 39.1, ...,  "33860"]]
+              "source": "kosis_age", "description": "..."}],    // one entry per column, in column order
+  "columns": ["geoid", "name", "name_ko", "state", "population", "land_km2", "density",
+              "growth", "age", "ageing", "pop_65", "extinction", "tfr", "foreign_born", "foreign", "income", "gdp_pc",
+              "unemployment", "homeownership", "owners", "bachelors", "graduates",
+              "forest", "crop", "developed", "cbsa", "cell"],
+  "rows": [["11110", "Jongno-gu", "종로구", "SEL", 135461, 23.9, 5668.6, -0.0528, 48.1, ...]]
 }
 ```
 
-`rows[i][j]` is column `columns[j]` of county i; `fields` describes each column (`fields[j].key == columns[j]`).
-`format` is one of the lens formats plus `text` (geoid, name, state, cbsa) and `km2`; as in lenses, `pct` values are
-**0..1 fractions**. County metrics are computed exactly as the matching lenses (lens id `age` → `median_age`, `home` →
-`home_value`). `density` = ACS population ÷ Gazetteer land area (people / km²). Land shares (`forest`, `crop`,
-`pasture`, `developed`, same groupings as world.json `pct`) are the mean of the hex shares over the county's sample
-points (`_world.county_samples`: a hex counts once per sample of the county in it), `null` for small counties that no
-sample hits. `cbsa` is the cities.json id of the metro/micro area the county belongs to (OMB delineation), or `null`
-(not in a CBSA, or in one too small for ACS 1-year data and so not in cities.json). `cell` (format `int`) is a
-representative US land cell: the one nearest the county's Gazetteer centre point, in its own state where possible, so a
-county smaller than a hex can still be ringed and framed. `null` always means no data.
-
-**Faith, wellbeing, disaster and veteran columns** (`pipeline/build/counties.py` `community_fields`; `fields` describe
-each, same null rules), after `cell`, in this order: `faith` (float, adherents per 100 residents, 1 decimal; null for CT), `faith_tradition` (text: a `faith_tradition`
-category id), `amenities` (float index, 1 decimal), `mhlth` (pct, PLACES age-adjusted frequent mental distress),
-`loneliness` (pct, PLACES; null in about 845 counties of states PLACES 2025 left out), `disasters` (int, DR declarations
-since 2000-01-01, 0 = none), `veterans` (int, `B21001_002`), `veterans_pct` (pct of civilians 18+), `armed_forces` (int,
-ACS `B23025_006`), `armed_forces_pct` (pct of population 16+). A column whose source interim is missing is all null.
-Categorical county columns are `text` (the category id), not `category`.
+* `geoid` = 5-digit 2026 code; `name` = KOSIS English name, `name_ko` = Korean; `state` = province abbreviation.
+* Lens columns have the lens id and its exact value for the unit. `pop_65`, `foreign`, `owners` and `graduates` are
+  the counts behind `ageing`, `foreign_born`, `homeownership` and `bachelors`, so provinces and cities can be summed
+  exactly (count ÷ share = the base).
+* `land_km2` = area of the unit's dong outlines on the equal-area projection; `density` = population ÷ `land_km2`.
+* Land shares (`forest`, `crop`, `developed`) = mean hex share over the unit's sample points; null for small gu that
+  no sample hits.
+* `cbsa` = the cities.json city the unit belongs to (its province's city for Seoul, Busan, Daegu, Incheon, Daejeon,
+  Ulsan, Sejong; `29000` for Gwangju's gu; the unit itself for a si), or `null` for a gun.
+* `cell` = the land hex nearest the unit's centroid (in its own province where possible).
+* `format` is a lens format, `text` or `km2`; `pct` values are fractions (-1..1). `null` always means no data.
 
 ## Optional map-layer files
 

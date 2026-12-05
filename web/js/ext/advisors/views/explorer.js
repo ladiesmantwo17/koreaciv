@@ -9,20 +9,21 @@ import { section, segmented, selectBox, sourcesHtml, frameBtn } from "../core/vi
 import { rowsHighlight, extendData } from "../core/data.js";
 
 const DEFAULT_COLS = {
-  states: ["population", "growth", "gdp_pc", "median_income", "unemployment"],
-  metros: ["states", "population", "growth", "gdp_pc", "median_income"],
-  counties: ["state", "population", "density", "income", "poverty"],
+  states: ["population", "growth", "gdp_pc", "home_value", "unemployment"],
+  metros: ["states", "population", "growth", "gdp_pc", "unemployment"],
+  counties: ["state", "population", "density", "ageing", "income"],
 };
 const DEFAULT_XY = {
-  states: { x: "median_income", y: "growth", s: "population", c: "unemployment" },
-  metros: { x: "gdp_pc", y: "growth", s: "population", c: "median_income" },
+  states: { x: "gdp_pc", y: "growth", s: "population", c: "unemployment" },
+  metros: { x: "gdp_pc", y: "growth", s: "population", c: "unemployment" },
   counties: { x: "income", y: "bachelors", s: "population", c: "density" },
 };
 // Table headers: short enough for a ~60 px column (they wrap to two lines; &shy; marks where a long word may break).
 const SHORT = {
-  population: "People", gdp_pc: "GDP per person", median_income: "Income", median_rent: "Rent", unemployment: "Unemploy&shy;ment",
+  population: "People", gdp_pc: "GRDP per person", home_value: "Home price", home_price: "Home price change", ageing: "65+",
+  pop_65: "Aged 65+", extinction: "Extinc&shy;tion risk", tfr: "Fertility", age: "Median age", income: "Wage", median_income: "Income", median_rent: "Rent", unemployment: "Unemploy&shy;ment",
   affordability: "Home ÷ income", rent_burden: "Rent ÷ income", homeownership: "Home&shy;owners", land_km2: "Land area",
-  energy_mw: "Mapped power", foreign_born: "Born abroad", median_age: "Median age", uninsured: "Unin&shy;sured", broadband: "Broad&shy;band",
+  energy_mw: "Mapped power", foreign_born: "Foreign", median_age: "Median age", uninsured: "Unin&shy;sured", broadband: "Broad&shy;band",
   // county lenses, military, industry districts, citizens
   faith_tradition: "Largest tradition", amenities: "Amen&shy;ities", mhlth: "Mental distress", loneliness: "Lone&shy;liness", disasters: "Disas&shy;ters",
   veterans_pct: "Veterans share", armed_forces: "Armed forces", armed_forces_pct: "Armed forces share", mil_active: "Active duty",
@@ -42,7 +43,7 @@ export async function mount(ctx) {
   const { app, data, el, link } = ctx;
   // Columns from the optional files (garrisons and defense $, industry districts, citizen mixes): loaded on demand,
   // only when the Explorer opens, and added to the levels once.
-  await extendData(data, ["military", "districts", "citizens"]);
+  await extendData(data, ["districts", "citizens"]);
   const avail = ["states", "metros", "counties"].filter((k) => data.levels[k]);
   const saved = load() || {};
   const st = {

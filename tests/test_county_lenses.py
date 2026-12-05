@@ -1,4 +1,4 @@
-"""County lenses: Faith (USRC 2020), Amenities (CDC PLACES), Disasters (OpenFEMA, NOAA), Veterans (ACS)."""
+"""Disasters (OpenFEMA, NOAA; removed with the US layers in Phase 5) and the lens builder check."""
 
 import json
 import tempfile
@@ -7,51 +7,6 @@ from pathlib import Path
 
 from pipeline.build import disasters, lenses
 from pipeline.sources import noaa_billion, openfema
-
-
-class FaithTest(unittest.TestCase):
-    def rec(self, **kw):
-        base = {"pop": 1000, "adherents": 600, "evangelical": 100, "mainline": 50, "black_protestant": 0,
-                "catholic": 150, "orthodox": 0, "other": 300, "lds": 280}
-        return {**base, **kw}
-
-    def test_rate_is_computed_from_counts(self):
-        f = lenses.faith_county(self.rec())
-        self.assertAlmostEqual(f["faith"], 60.0)
-
-    def test_lds_is_split_out_of_other(self):
-        f = lenses.faith_county(self.rec())
-        self.assertEqual(f["trad"]["other"], 20)
-        self.assertEqual(f["trad"]["lds"], 280)
-        cats = [c["id"] for c in lenses.FAITH_CATEGORIES]
-        self.assertEqual(cats[lenses.dominant_tradition(f["trad"])], "lds")
-
-    def test_blank_total_is_null_not_zero(self):
-        self.assertIsNone(lenses.faith_county(self.rec(adherents=None)))
-        self.assertIsNone(lenses.faith_county(None))
-
-    def test_no_adherents_has_no_dominant_tradition(self):
-        zero = {c["id"]: 0 for c in lenses.FAITH_CATEGORIES}
-        self.assertIsNone(lenses.dominant_tradition(zero))
-
-    def test_categories_match_the_contract(self):
-        self.assertEqual([c["id"] for c in lenses.FAITH_CATEGORIES],
-                         ["evangelical", "mainline", "black_protestant", "catholic", "orthodox", "lds", "other"])
-
-
-class AmenitiesTest(unittest.TestCase):
-    def test_index_centres_on_100_and_never_imputes(self):
-        places = {
-            "a": {"mhlth": 10, "depression": 20, "ghlth": 10, "lpa": 20},
-            "b": {"mhlth": 20, "depression": 30, "ghlth": 20, "lpa": 30},
-            "c": {"mhlth": None, "depression": 30, "ghlth": 20, "lpa": 30},
-        }
-        idx, stats = lenses.amenities_by_county(places, ["a", "b", "c", "d"])
-        self.assertAlmostEqual(idx["a"], 110.0)  # one SD better on all four measures
-        self.assertAlmostEqual(idx["b"], 90.0)
-        self.assertIsNone(idx["c"])  # a measure missing (e.g. Kentucky in PLACES 2025)
-        self.assertIsNone(idx["d"])  # no PLACES row
-        self.assertAlmostEqual(stats["mhlth"][0], 15.0)
 
 
 class DeclarationsTest(unittest.TestCase):

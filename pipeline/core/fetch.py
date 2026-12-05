@@ -38,12 +38,17 @@ RETRIES = 3  # total attempts per download
 BACKOFF = 2.0  # seconds before the 2nd attempt; doubles each time
 
 
-_SECRET_PARAM = re.compile(r"((?:apiKey|serviceKey|api_key)=)[^&#]+", re.IGNORECASE)
+# apiKey (KOSIS), serviceKey (data.go.kr), api_key, and a bare KEY (R-ONE, the Korea Real Estate Board)
+_SECRET_PARAM = re.compile(r"((?:apiKey|serviceKey|api_key|crtfc_key|consumer_key|consumer_secret|accessToken|"
+                           r"(?<![A-Za-z_])key)=)[^&#]+", re.IGNORECASE)  # KOSIS, R-ONE, DART, SGIS, OpenFiscal (Key=)
+# ECOS (Bank of Korea) puts the key in the path: https://ecos.bok.or.kr/api/<Service>/<KEY>/json/...
+_SECRET_PATH = re.compile(r"(ecos\.bok\.or\.kr/api/[^/]+/)[^/?#]+", re.IGNORECASE)
 
 
 def redact(url: str) -> str:
     """`url` with API keys masked. Use it wherever a URL is printed, raised or recorded in a manifest: manifests feed
     the Almanac's bibliography (web/data/sources.json), which is published."""
+    url = _SECRET_PATH.sub(lambda m: m.group(1) + "REDACTED", url)
     return _SECRET_PARAM.sub(lambda m: m.group(1) + "REDACTED", url)
 
 

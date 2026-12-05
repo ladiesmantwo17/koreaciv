@@ -1,148 +1,149 @@
-// Prosperity & Housing advisor: income vs home values, poverty, rents and unemployment.
+// Prosperity & Housing advisor: home prices against wages, wages by si-gun-gu, home-price change and unemployment.
 import { esc, fin, colorScale, RAMPS } from "../core/util.js";
-import { money, dollars, pct, int, count3, fmtShort } from "../core/fmt.js";
+import { money, pct, int, count3, fmtShort, signedPct } from "../core/fmt.js";
 import { barList, histogram, rampLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { createScatter } from "../core/scatter.js";
 import { section, tiles, segmented, lensButton, sourcesHtml, topBy, frameBtn } from "../core/view.js";
 import { rowsHighlight } from "../core/data.js";
 
-const METRO_MIN = 250000;
-const BIG_METRO = 500000;
+const BIG_CITY = 500000;
 
 export function mount(ctx) {
   const { app, data, el, link } = ctx;
   const n = data.nat;
   const { states, metros, counties } = data.levels;
+  // The national average wage: earners' pay is not in counties.json, so weight the si-gun-gu averages by population.
+  const natWage = (() => {
+    if (!counties) return null;
+    let a = 0, w = 0;
+    for (const r of counties.rows) if (fin(r.v.income) && fin(r.v.population)) { a += r.v.income * r.v.population; w += r.v.population; }
+    return w ? a / w : null;
+  })();
 
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: "Median income", value: dollars(n.median_income), sub: "per household" },
-    { label: "Median home", value: money(n.home_value), sub: `${(n.home_value / n.median_income).toFixed(1)}× income` },
-    { label: "Unemployment", value: pct(n.unemployment), sub: data.vintage },
+    { label: "Median home price", value: money(n.home_value), sub: fin(natWage) ? `${(n.home_value / natWage).toFixed(1)}× an average wage` : "all housing" },
+    { label: "Median monthly rent", value: money(n.median_rent), sub: "wolse, deposit not included" },
+    { label: "Unemployment", value: pct(n.unemployment), sub: "2025 H2" },
   ]));
 
-  // --- income vs home value -------------------------------------------------------------------------------------
-  const aBody = section(el, { title: "What a home costs", note: "Median home value against median household income. The dashed lines mark 3, 5 and 8 years of income: above them, homes are harder to afford. Drag a rectangle to select places; hover the map to find one here." });
+  // --- home price vs wages --------------------------------------------------------------------------------------
+  const aBody = section(el, { title: "What a home costs", note: "Median sale price of all housing against the average wage (≈, rolled up from si-gun-gu). The dashed lines mark 5, 10 and 15 years of pay. R-ONE publishes medians for provinces, the whole-province cities and Gwangju only. Drag a rectangle to select; hover the map to find one here." });
   const aCtl = document.createElement("div");
   aCtl.className = "adv-row";
   aBody.appendChild(aCtl);
-  let level = counties ? "counties" : "metros";
-  segmented(aCtl, { label: "Places", value: level, options: [...(counties ? [{ value: "counties", label: "Counties" }] : []), { value: "metros", label: "Metros" }], onChange: (v) => { level = v; drawAfford(); } });
-  for (const [id, label] of [["income", "Income lens"], ["home", "Home value lens"]]) {
-    const b = lensButton(app, id, label);
-    if (b) aCtl.appendChild(b);
-  }
-  const ratioDomain = [2, 10];
+  let level = "states";
+  segmented(aCtl, { label: "Places", value: level, options: [{ value: "states", label: "Provinces" }, { value: "metros", label: "Cities" }], onChange: (v) => { level = v; drawAfford(); } });
+  const lb = lensButton(app, "home_price", "Home price change lens");
+  if (lb) aCtl.appendChild(lb);
+  const ratioDomain = [4, 20];
   const ratioColor = colorScale({ type: "seq", domain: ratioDomain, ramp: RAMPS.heat });
   const lv = () => data.levels[level];
-  const inc = (r) => (level === "counties" ? r.v.income : r.v.median_income);
-  const ratioOf = (r) => (fin(r.v.home_value) && fin(inc(r)) && inc(r) > 0 ? r.v.home_value / inc(r) : null);
+  const ratioOf = (r) => (fin(r.v.home_value) && fin(r.v.income) && r.v.income > 0 ? r.v.home_value / r.v.income : null);
   const scatter = createScatter(aBody, {
-    height: 310, points: [],
-    x: { label: "Median household income", fmt: money, log: true },
-    y: { label: "Median home value", fmt: money, log: true },
-    size: { label: "Population", fmt: count3, max: 14, min: 1.4 },
-    refLines: [{ k: 3, label: "3×" }, { k: 5, label: "5×" }, { k: 8, label: "8×" }],
-    color: (c) => ratioColor(c), colorLabel: "Home ÷ income", colorFmt: (v) => `×${(+v).toFixed(1)}`,
+    height: 300, points: [],
+    x: { label: "Average wage ≈", fmt: money },
+    y: { label: "Median home price", fmt: money, log: true },
+    size: { label: "Population", fmt: count3, max: 14, min: 2 },
+    refLines: [{ k: 5, label: "5×" }, { k: 10, label: "10×" }, { k: 15, label: "15×" }],
+    color: (c) => ratioColor(c), colorLabel: "Price ÷ wage", colorFmt: (v) => `×${(+v).toFixed(1)}`,
     onHover: (p) => { link.hover(p ? rowsHighlight(lv(), [p.row]) : null); affTable.setHot(p ? p.key : null, false); },
     onClick: (p) => lv().focus(p.row),
     onBrush: (set) => {
       const sel = set ? lv().rows.filter((r) => set.has(r.key)) : [];
       link.base(sel.length ? rowsHighlight(lv(), sel, { dim: true }) : null, { frame: sel.length > 1 });
       affTable.setSelected(set);
-      selInfo.innerHTML = sel.length ? `<b>${int(sel.length)}</b> ${level} selected · ${count3(sel.reduce((a, r) => a + (r.v.population || 0), 0))} people ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>` : "";
+      selInfo.innerHTML = sel.length ? `<b>${int(sel.length)}</b> selected · ${count3(sel.reduce((a, r) => a + (r.v.population || 0), 0))} people ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>` : "";
     },
   });
-  aBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.heat, domain: ratioDomain, fmt: (v) => `×${v}`, label: "Home value ÷ income" }));
+  aBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.heat, domain: ratioDomain, fmt: (v) => `×${v}`, label: "Home price ÷ average wage" }));
   const selInfo = document.createElement("div");
   selInfo.className = "adv-brushinfo";
   aBody.appendChild(selInfo);
   const clearSel = () => { scatter.setSelected(null); affTable.setSelected(null); link.base(null); selInfo.innerHTML = ""; };
   selInfo.addEventListener("click", (e) => { if (e.target.closest("[data-clear]")) clearSel(); });
-  aBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Affordability table</h4>`);
+  aBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Prices and rents</h4>`);
   const affTable = createTable(aBody, {
-    caption: "Home value to income", rank: true, maxHeight: 260, rows: [], search: "Search places",
+    caption: "Home price, rent and wages", rank: true, maxHeight: 300, rows: [],
     columns: [
       { key: "name", label: "Place", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
-      { key: "inc", label: "Income", value: inc, text: (r) => money(inc(r)) },
       { key: "home", label: "Home", value: (r) => r.v.home_value, text: (r) => money(r.v.home_value) },
-      { key: "ratio", label: "Ratio", value: (r) => ratioOf(r), html: (r) => fin(ratioOf(r)) ? `<span class="dot" style="background:${ratioColor(ratioOf(r))}"></span>×${ratioOf(r).toFixed(1)}` : "–" },
+      { key: "rent", label: "Rent/mo", value: (r) => r.v.median_rent, text: (r) => money(r.v.median_rent) },
+      { key: "wage", label: "Wage ≈", value: (r) => r.v.income, text: (r) => money(r.v.income) },
+      { key: "ratio", label: "Years", value: (r) => ratioOf(r), html: (r) => fin(ratioOf(r)) ? `<span class="dot" style="background:${ratioColor(ratioOf(r))}"></span>×${ratioOf(r).toFixed(1)}` : "–" },
     ],
-    sort: { key: "ratio", dir: "desc" },
+    sort: { key: "home", dir: "desc" },
     onHover: (r) => { link.hover(r ? rowsHighlight(lv(), [r]) : null); scatter.setHot(r ? r.key : null); },
     onClick: (r) => lv().focus(r),
   });
   function drawAfford() {
     clearSel();
-    const rows = lv().rows.filter((r) => fin(ratioOf(r)));
+    const rows = lv().rows.filter((r) => fin(r.v.home_value));
     scatter.update({
-      points: rows.map((r) => ({ key: r.key, x: inc(r), y: r.v.home_value, s: r.v.population, c: ratioOf(r), label: r.name, sub: r.sub, row: r })),
+      points: rows.filter((r) => fin(ratioOf(r))).map((r) => ({ key: r.key, x: r.v.income, y: r.v.home_value, s: r.v.population, c: ratioOf(r), label: r.name, sub: r.sub, row: r })),
       labels: topBy(rows, (r) => r.v.population, { n: 6 }).map((x) => x.r.key),
     });
     affTable.setRows(rows);
   }
   drawAfford();
 
-  // --- poverty --------------------------------------------------------------------------------------------------
-  let povHist = null;
+  // --- wages ----------------------------------------------------------------------------------------------------
+  let wHist = null;
   if (counties) {
-    const pBody = section(el, { title: "Poverty", note: "Counties by the share of people below the official poverty line. Hover a bar to outline those counties; the table lists them all." });
-    const pCtl = document.createElement("div");
-    pCtl.className = "adv-row";
-    pBody.appendChild(pCtl);
-    const lb = lensButton(app, "poverty", "Poverty lens");
-    if (lb) pCtl.appendChild(lb);
-    const pHost = document.createElement("div");
-    pBody.appendChild(pHost);
-    const usPov = (() => {
-      let a = 0, w = 0;
-      for (const r of counties.rows) if (fin(r.v.poverty) && fin(r.v.population)) { a += r.v.poverty * r.v.population; w += r.v.population; }
-      return w ? a / w : null;
-    })();
-    povHist = histogram(pHost, {
-      values: counties.rows.map((r) => ({ key: r.key, v: r.v.poverty, w: r.v.population })), bins: 30, domain: [0, 0.45], height: 120,
-      fmt: (v) => fmtShort("pct", v), unitLabel: "counties", label: "Histogram of county poverty rates",
+    const wBody = section(el, { title: "Wages", note: "Si-gun-gu by the average taxable pay of wage earners who live there (National Tax Service, 2023). The self-employed and pensioners are not counted. Hover a bar to outline those si-gun-gu." });
+    const wCtl = document.createElement("div");
+    wCtl.className = "adv-row";
+    wBody.appendChild(wCtl);
+    for (const [id, label] of [["income", "Wages lens"], ["homeownership", "Homeowners lens"]]) {
+      const b = lensButton(app, id, label);
+      if (b) wCtl.appendChild(b);
+    }
+    const wHost = document.createElement("div");
+    wBody.appendChild(wHost);
+    wHist = histogram(wHost, {
+      values: counties.rows.map((r) => ({ key: r.key, v: r.v.income, w: r.v.population })), bins: 30, domain: [25e6, 90e6], height: 120,
+      fmt: (v) => money(v), unitLabel: "si-gun-gu", label: "Histogram of si-gun-gu average wages",
       colorOf: (_, t) => colorScale({ type: "seq", domain: [0, 1], ramp: RAMPS.heat })(t),
-      markers: fin(usPov) ? [{ v: usPov, label: `Lower 48 ${pct(usPov)}` }] : [],
+      markers: fin(natWage) ? [{ v: natWage, label: `National ${money(natWage)}` }] : [],
       onHover: (bin) => link.hover(bin ? rowsHighlight(counties, bin.keys.map((k) => counties.byKey.get(k)), { dim: true }) : null),
     });
-    const povTable = createTable(pBody, {
-      caption: "County poverty rates", rank: true, maxHeight: 240, rows: counties.rows.filter((r) => fin(r.v.poverty)), search: "Search counties",
+    const wTable = createTable(wBody, {
+      caption: "Si-gun-gu wages", rank: true, maxHeight: 240, rows: counties.rows.filter((r) => fin(r.v.income)), search: "Search si-gun-gu",
       columns: [
-        { key: "name", label: "County", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
+        { key: "name", label: "Si-gun-gu", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
         { key: "population", label: "People", value: (r) => r.v.population, text: (r) => count3(r.v.population) },
-        { key: "poverty", label: "Poverty", value: (r) => r.v.poverty, text: (r) => pct(r.v.poverty), bar: { max: 0.5, color: "rgba(232,119,74,.4)" } },
-        { key: "income", label: "Income", value: (r) => r.v.income, text: (r) => money(r.v.income) },
+        { key: "income", label: "Wage", value: (r) => r.v.income, text: (r) => money(r.v.income), bar: { max: 9e7, color: "rgba(227,178,60,.4)" } },
+        { key: "own", label: "Owners", value: (r) => r.v.homeownership, text: (r) => pct(r.v.homeownership) },
       ],
-      sort: { key: "poverty", dir: "desc" },
+      sort: { key: "income", dir: "desc" },
       onHover: (r) => link.hover(r ? rowsHighlight(counties, [r]) : null),
       onClick: (r) => counties.focus(r),
     });
-    ctx.cleanup(() => povTable.destroy());
+    ctx.cleanup(() => wTable.destroy());
+
+    // --- home-price change ------------------------------------------------------------------------------------
+    const hBody = section(el, { title: "Home prices since 2021", note: "Change in the sale price index of all housing, October 2021 to October 2026: from just before the 2022 peak. The index shows movement, not price levels; most rural gun are not surveyed." });
+    const hRows = (list) => list.map((x) => ({ key: x.r.key, label: x.r.name, sub: x.r.sub, value: x.v, text: signedPct(x.v), tone: x.v >= 0 ? "good" : "bad", row: x.r }));
+    const hOpts = { diverging: true, onHover: (r) => link.hover(r ? rowsHighlight(counties, [r.row]) : null), onClick: (r) => counties.focus(r.row) };
+    const up = topBy(counties.rows, (r) => r.v.home_price, { n: 8 });
+    const down = topBy(counties.rows, (r) => r.v.home_price, { n: 8, asc: true });
+    const hmax = Math.max(...[...up, ...down].map((x) => Math.abs(x.v)));
+    hBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Rose most</h4>`);
+    barList(hBody, { ...hOpts, max: hmax, rows: hRows(up), ariaLabel: "Home prices rose most" });
+    hBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Fell most</h4>`);
+    barList(hBody, { ...hOpts, max: hmax, rows: hRows(down), ariaLabel: "Home prices fell most" });
   }
 
-  // --- rent -----------------------------------------------------------------------------------------------------
-  const rBody = section(el, { title: "Rent burden by metro", note: `Median rent × 12 ÷ median household income, for metros of ${count3(METRO_MIN)}+ people. A ratio of two medians: renters usually earn less than the median household, so their real burden is higher.` });
-  const rentRows = (list) => list.map((x) => ({ key: x.r.key, label: x.r.name, sub: `${dollars(x.r.v.median_rent)}/mo`, value: x.v, text: pct(x.v), row: x.r }));
-  const rOpts = { onHover: (r) => link.hover(r ? rowsHighlight(metros, [r.row]) : null), onClick: (r) => metros.focus(r.row) };
-  const hi = topBy(metros.rows, (r) => r.v.rent_burden, { n: 10, min: METRO_MIN });
-  const lo = topBy(metros.rows, (r) => r.v.rent_burden, { n: 5, min: METRO_MIN, asc: true });
-  const rmax = Math.max(...hi.map((x) => x.v));
-  rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Heaviest</h4>`);
-  barList(rBody, { ...rOpts, rows: rentRows(hi), max: rmax, ariaLabel: "Heaviest rent burden" });
-  rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Lightest</h4>`);
-  barList(rBody, { ...rOpts, rows: rentRows(lo), max: rmax, ariaLabel: "Lightest rent burden" });
-
   // --- unemployment ---------------------------------------------------------------------------------------------
-  const uBody = section(el, { title: "Unemployment", note: `Unemployed ÷ civilian labour force (${esc(data.vintage)}). Metros of ${count3(BIG_METRO)}+ people.` });
+  const uBody = section(el, { title: "Unemployment", note: `Unemployed ÷ labour force, residents aged 15+ (Regional Employment Survey, second half of 2025). Cities of ${count3(BIG_CITY)}+ people.` });
   const uHost = document.createElement("div");
   let uLevel = "states";
-  segmented(uBody, { label: "Areas", value: uLevel, options: [{ value: "states", label: "States" }, { value: "metros", label: "Large metros" }], onChange: (v) => { uLevel = v; drawU(); } });
+  segmented(uBody, { label: "Areas", value: uLevel, options: [{ value: "states", label: "Provinces" }, { value: "metros", label: "Large cities" }], onChange: (v) => { uLevel = v; drawU(); } });
   uBody.appendChild(uHost);
   function drawU() {
     uHost.innerHTML = "";
     const lvU = uLevel === "states" ? states : metros;
-    const min = uLevel === "states" ? 0 : BIG_METRO;
+    const min = uLevel === "states" ? 0 : BIG_CITY;
     const high = topBy(lvU.rows, (r) => r.v.unemployment, { n: 8, min });
     const low = topBy(lvU.rows, (r) => r.v.unemployment, { n: 8, min, asc: true });
     const max = Math.max(...high.map((x) => x.v));
@@ -155,12 +156,11 @@ export function mount(ctx) {
   }
   drawU();
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["acs_1yr", "acs_5yr"], [
-    `Metro and state figures are ${esc(data.vintage)}; county figures are ${esc(data.countyVintage)} (five years pooled) and run lower in fast-rising markets.`,
-    "Home values are owners' own estimates of what their home would sell for (ACS), not sale prices.",
-    "Rent ÷ income compares two medians from different households; it is a rough guide, not the share of renters who are cost-burdened.",
-    "Poverty uses the official federal thresholds, which are the same everywhere and do not adjust for local living costs.",
-    ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} of the smallest counties are smaller than one hex, so selecting them outlines nothing on the map.`] : []),
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["rone", "kosis_wages", "kosis_census", "kosis_labour"], [
+    "Home prices and rents are the Korea Real Estate Board's survey medians for all housing types; rent is the monthly rent of wolse lets, without the deposit. Jeonse (a large deposit instead of rent) is not included.",
+    "The average wage of a province or city is rolled up from its si-gun-gu weighted by population: an approximation, and only wage earners are counted.",
+    "Wages are 2023, homeownership the 2025 census and home prices October 2026: the years differ.",
+    ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} of the smallest gu are smaller than one hex, so selecting them outlines nothing on the map.`] : []),
   ]));
 
   return {
@@ -169,9 +169,9 @@ export function mount(ctx) {
       const r = h.cell >= 0 ? l.rowAtCell(h.cell) : null;
       scatter.setHot(r ? r.key : null);
       affTable.setHot(r ? r.key : null);
-      if (povHist && counties) {
+      if (wHist && counties) {
         const c = h.cell >= 0 ? counties.rowAtCell(h.cell) : null;
-        povHist.setHot(c ? povHist.binOf(c.v.poverty)?.i ?? null : null);
+        wHist.setHot(c ? wHist.binOf(c.v.income)?.i ?? null : null);
       }
     },
     onEscape() {

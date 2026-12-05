@@ -79,13 +79,18 @@ class StateLandTest(unittest.TestCase):
 class CountyFieldsTest(unittest.TestCase):
     def test_fields_cover_requested_metrics(self):
         keys = [f["key"] for f in counties.fields()]
-        for k in ("geoid", "name", "state", "population", "land_km2", "density", "bachelors", "median_age", "poverty",
-                  "broadband", "commute", "foreign_born", "homeownership", "uninsured", "income", "home_value",
-                  "forest", "crop", "pasture", "developed", "cbsa"):
+        for k in ("geoid", "name", "name_ko", "state", "population", "land_km2", "density", "growth", "age", "ageing",
+                  "pop_65", "extinction", "tfr", "foreign_born", "foreign", "income", "gdp_pc", "unemployment",
+                  "homeownership", "owners", "bachelors", "graduates", "forest", "crop", "developed", "cbsa", "cell"):
             self.assertIn(k, keys)
         self.assertEqual(len(keys), len(set(keys)))
-        # Only the land shares and the map-hex column are about hexes; lens descriptions are reworded for a county.
+        # Only the land shares and the map-hex column are about hexes; lens descriptions drop the percentile note.
         self.assertTrue(all("hex" not in f["description"].lower() or f["key"] in counties.LAND or f["key"] == "cell" for f in counties.fields()))
+
+    def test_every_share_keeps_its_count(self):
+        keys = [f["key"] for f in counties.fields()]
+        for share, (count, *_) in counties.COUNTS.items():
+            self.assertEqual(keys.index(count), keys.index(share) + 1, f"{count} follows {share}")
 
 
 if __name__ == "__main__":

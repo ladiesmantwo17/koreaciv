@@ -21,9 +21,10 @@ from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
 from .growth import BASELINE_YEAR, growth
+from .units import province_housing
 from .yields import economy, yield_defs
 
-REQUIRES = ["_world", "_stats", "korea_boundaries", "resources.json"]
+REQUIRES = ["_world", "_stats", "korea_boundaries", "resources.json", "rone"]
 PRODUCES = ["states.json"]
 
 MIN_LABEL_KM, MAX_LABEL_KM = 14.0, 110.0  # suggested font height range, map km
@@ -167,6 +168,7 @@ def build() -> None:
     for i, fips in enumerate(world["states"]):
         meta = names[fips]
         rec = stats["provinces"][fips]
+        housing = province_housing(load_interim("rone")).get(fips, {})  # R-ONE median price and rent
         states.append(
             {
                 "fips": fips,
@@ -174,6 +176,8 @@ def build() -> None:
                 "name": meta["name"],
                 "name_ko": meta["name_ko"],
                 **economy(rec, stats, yields),
+                **housing,
+                "gdp_by_industry": stats["gdp_by_industry"].get(fips),
                 "growth": growth(rec["pop"], year),
                 "growth_years": [BASELINE_YEAR, year],
                 "ranks": {},

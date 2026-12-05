@@ -5,7 +5,8 @@
   29000, after its former province code.
 * Every other city is one si-gun-gu unit whose name ends in 시, with the unit's code as id (41110 = Suwon).
 
-Statistics come from build/stats.py (KOSIS, on 2026 borders). A city's footprint is the land cells where at least
+Statistics come from build/stats.py (KOSIS, on 2026 borders); home value and rent from R-ONE (provinces and
+Gwangju only, so other cities leave them null). A city's footprint is the land cells where at least
 FOOTPRINT_MAJORITY of the 7 si-gun-gu samples are its units (a city smaller than that gets its best cell). Its
 position (x, y) and banner cell are its most built-up footprint cell (ESA WorldCover "developed" share), since many
 si stretch over farmland and mountains around one urban core; bigger cities choose first, and a city whose cells
@@ -22,9 +23,10 @@ from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
 from .growth import BASELINE_YEAR, growth
 from .stats import MOIS_MERGED, Units
+from .units import province_housing
 from .yields import INDUSTRIES, economy, yield_defs
 
-REQUIRES = ["_world", "_stats", "korea_boundaries", "kosis_population"]
+REQUIRES = ["_world", "_stats", "korea_boundaries", "kosis_population", "rone"]
 PRODUCES = ["cities.json", "nation.json"]
 
 WHOLE_PROVINCE = ["11", "26", "27", "28", "30", "31", "36"]
@@ -149,6 +151,7 @@ def build() -> None:
     prov = {s["fips"]: s for s in bounds["states"]}
     state_index = {fips: i for i, fips in enumerate(world["states"])}
     unit_en, prov_en = english_names(bounds["counties"])
+    housing = province_housing(load_interim("rone"))  # R-ONE: provinces, Gwangju and the nation only
 
     # (id, province, English name, Korean name, member units)
     defs = [(f"{p}000", p, prov[p]["name"], prov[p]["name_ko"], [c["geoid"] for c in bounds["counties"] if c["state_fips"] == p])
@@ -175,6 +178,8 @@ def build() -> None:
     for cid, p, en, ko, members in defs:
         rec = record(p, members, p in WHOLE_PROVINCE)
         econ = economy(rec, stats, yields)
+        econ.update(housing.get(p if p in WHOLE_PROVINCE else cid, {}))
+        econ["gdp_by_industry"] = stats["gdp_by_industry"].get(p if p in WHOLE_PROVINCE else cid)  # provinces, Gwangju
         cells = footprint(world, set(members))
         if not cells:
             raise ValueError(f"city {cid} {ko}: no land cell has one of its si-gun-gu")
@@ -230,6 +235,8 @@ def build() -> None:
             print(f"    {len(items)} {label}: {', '.join(items[:8])}{' …' if len(items) > 8 else ''}")
 
     nation = economy(stats["nation"], stats, yields)
+    nation.update(housing.get("00", {}))
+    nation["gdp_by_industry"] = stats["gdp_by_industry"]["00"]
     nation["growth"] = growth(stats["nation"]["pop"], year)
     nation["growth_years"] = [BASELINE_YEAR, year]
     v = stats["vintages"]
@@ -240,6 +247,7 @@ def build() -> None:
             "vintage": f"KOSIS: {v['population']}; {v['labour']}; {v['jobs']}",
             "year": year,
             "gdp_vintage": f"KOSIS: {v['gdp']}",
+            "gdp_industries": stats["gdp_industries"],
             "nation": nation,
             "yields": yields,
             "industries": INDUSTRIES,

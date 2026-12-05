@@ -17,6 +17,7 @@ whose borders differ, are only in Incheon's total.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 
 from ..core.store import load_interim, load_interim_payload, save_interim
@@ -47,7 +48,8 @@ class Units:
         self.moved: set[str] = set()
 
     def match(self, prov: str, name: str) -> str | None:
-        name = name.split(" ")[-1].removeprefix("통합")  # "서울 종로구" → "종로구"; GRDP's "통합청주시" → "청주시"
+        # "서울 종로구" → "종로구"; GRDP's "통합청주시" and the age table's "창원시(통합)" → "창원시"; NTS "미추홀구(남구)"
+        name = re.sub(r"\(.*\)$", "", name.split(" ")[-1]).removeprefix("통합")
         if (prov, name) in self.by_name:
             return self.by_name[(prov, name)]
         if len(self.in_prov.get(prov, ())) == 1:  # Sejong: one unit, named differently by each table
@@ -157,6 +159,17 @@ def build() -> None:
             gdp.add(units, STATS_SIDO[code[-5:-3]], r["name"], r["gdp"])
     gdp.compare({STATS_SIDO[r["code"]]: r["gdp"] for r in grdp_payload["data"]["rows"] if len(r["code"]) == 2})
     gdp.fill(units, by_province(grdp_payload["data"]["provinces"], "gdp"))
+    # GRDP by industry: provinces (Gwangju + Jeonnam summed into 12), the nation ("00") and the city of Gwangju
+    # ("29000", statistics code 24). Si-gun-gu have no industry split.
+    ind_rows = grdp_payload["data"]["industries"]
+    ind_keys = list(grdp_payload["data"]["industry_labels"])
+    flat = [{"code": r["code"], **r["by"]} for r in ind_rows]
+    gdp_by_industry = {p: {} for p in set(STATS_SIDO.values())}
+    for k in ind_keys:
+        for p, v in by_province(flat, k).items():
+            gdp_by_industry[p][k] = None if v is None else round(v)
+    for code, target in (("00", "00"), ("24", "29000")):
+        gdp_by_industry[target] = next(r["by"] for r in ind_rows if r["code"] == code)
 
     lab_payload = load_interim_payload("kosis_labour")
     lab = {k: Totals(k) for k in ("labour", "employed", "unemployed", "agriculture")}
@@ -217,5 +230,7 @@ def build() -> None:
             "units": {c["geoid"]: record(lambda t, u=c["geoid"]: rnd(t.units.get(u))) for c in counties},
             "provinces": {p: record(lambda t, p=p: rnd(t.provinces.get(p))) for p in provinces},
             "nation": record(lambda t: rnd(t.nation())),
+            "gdp_by_industry": gdp_by_industry,
+            "gdp_industries": grdp_payload["data"]["industry_labels"],
         },
     )
