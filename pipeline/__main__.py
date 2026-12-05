@@ -167,6 +167,11 @@ def cmd_serve(port=8765):
 
 
 def main(argv=None):
+    if not sys.flags.utf8_mode:
+        # Windows defaults to its ANSI code page (cp949 in Korea) for open()/read_text(); Korean names need UTF-8.
+        import subprocess
+
+        sys.exit(subprocess.call([sys.executable, "-X", "utf8", "-m", "pipeline", *(sys.argv[1:] if argv is None else argv)]))
     p = argparse.ArgumentParser(prog="pipeline", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("command", choices=["fetch", "process", "build", "check", "all", "list", "serve", "package"])
     p.add_argument("names", nargs="*")

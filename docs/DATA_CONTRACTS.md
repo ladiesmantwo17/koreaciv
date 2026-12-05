@@ -1,5 +1,10 @@
 # Data contracts (v2)
 
+> **koreaciv:** `fips`/`geoid` keep their US key names but hold Korean codes: `fips` is the 2-digit si-do code and
+> `geoid` the 5-digit si-gun-gu code shared by SGIS boundaries and KOSIS tables (MOIS codes). WorldCover replaces NLCD:
+> forest is one class (id 3) and there is no pasture (id 6). Sections below that still describe US data are rewritten
+> as each file is rebuilt for Korea.
+
 The pipeline (Python) and the browser (web/js) agree on these files in `web/data/`. Change a contract here first, then on
 both sides. All coordinates are **map km**: Albers equal-area, origin top-left, y **down** (see `pipeline/core/geo.py`).
 Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + col` (pointy-top, odd-r layout, see
@@ -42,9 +47,11 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
 ```jsonc
 {
   "version": 2,
-  "grid": {"radius": 25, "cols": 117, "rows": 90},
-  "width": 5002.0, "height": 3301.7, "margin": 200,
-  "owner":  [int],   // -1 water, -2 foreign land (Canada, Mexico, the Caribbean), >=0 index into states
+  "grid": {"radius": 5, "cols": 89, "rows": 99},
+  "width": 760.2, "height": 735.4, "margin": 60,
+  "projection": {"min_x": ..., "max_y": ..., "margin": 60, "lat1": 34, "lat2": 38, "lat0": 36, "lon0": 127.5},
+                     // MapProjection kwargs (pipeline/core/geo.py); the browser derives lon/lat from it
+  "owner":  [int],   // -1 water, -2 foreign land (North Korea, Japan), >=0 index into states (provinces)
   "county": [int],   // index into counties, -1 if none
   "elev":   [int],   // metres. Land: mean of land samples only. Water: mean of the hex's ETOPO samples below sea
                      // level (its depth, <= 0); lakes: min(mean, 0); -4000 where ETOPO has no samples
@@ -60,10 +67,10 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
   "tables": {
     "water":  [{"id": 0, "name": "Land"}, {"id": 1, "name": "Ocean", "color": "#1b4266", "rule": "..."}, ...],
     "relief": [{"id": 0, "name": "Flat", "rule": "..."}, ...],
-    "cover":  [{"id": 1, "key": "forest_deciduous", "name": "Deciduous forest", "color": "#4f7a35", "nlcd": [41], "rule": "..."}, ...]
+    "cover":  [{"id": 3, "key": "forest_mixed", "name": "Forest", "color": "#43703f", "worldcover": [10], "rule": "..."}, ...]
   },
-  "states":   [{"fips": "01", "abbr": "AL", "name": "Alabama"}],
-  "counties": [{"geoid": "01001", "name": "Autauga County"}],
+  "states":   [{"fips": "11", "abbr": "SEL", "name": "Seoul", "name_ko": "서울특별시"}],   // fips = 2-digit province code
+  "counties": [{"geoid": "41110", "name": "수원시"}],   // geoid = 5-digit si-gun-gu code (일반구 folded into their city)
   "rivers":   [{"name": "Mississippi", "rank": 1, "pts": [x0, y0, x1, y1, ...]}]   // clipped to the map; no lake centerlines
 }
 ```

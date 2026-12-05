@@ -4,22 +4,22 @@ from ..core.source import Source, SourceInfo
 # Pinned to a release tag so the content (and sha256) cannot change under the same URL.
 TAG = "v5.1.2"
 BASE = f"https://raw.githubusercontent.com/nvkelso/natural-earth-vector/{TAG}/geojson"
-BBOX = (-132.0, 20.0, -60.0, 56.0)  # lon/lat window around the lower 48 and the map margin
+BBOX = (123.6, 32.4, 132.6, 39.4)  # lon/lat window around South Korea and the map margin
 
 
 class NaturalEarth(Source):
     info = SourceInfo(
         id="natural_earth",
-        title="Natural Earth 1:50m (countries, lakes, rivers)",
+        title="Natural Earth 1:10m (countries, lakes, rivers)",
         publisher="Natural Earth",
         homepage="https://www.naturalearthdata.com/",
         license="Public domain",
-        description="Neighbouring countries (Canada, Mexico, Cuba, the Bahamas; shown fogged), large lakes and major rivers. "
+        description="Neighbouring countries (North Korea, Japan, China; shown fogged), large lakes and major rivers. "
         f"Files are pinned to the natural-earth-vector release {TAG}.",
-        used_for=["Foreign land (Canada, Mexico, Caribbean)", "Lakes", "Rivers"],
+        used_for=["Foreign land (North Korea, Japan)", "Lakes", "Rivers"],
     )
 
-    FILES = ["ne_50m_admin_0_countries", "ne_50m_lakes", "ne_50m_rivers_lake_centerlines"]
+    FILES = ["ne_10m_admin_0_countries", "ne_10m_lakes", "ne_10m_rivers_lake_centerlines"]
 
     def _path(self, name):
         return f"{TAG}/{name}.geojson"
@@ -32,30 +32,31 @@ class NaturalEarth(Source):
         return load_geojson(self.raw_dir / self._path(name))
 
     def process(self):
-        # Every non-US country with land in the window (Canada, Mexico, Cuba, the Bahamas, Bermuda...),
-        # keeping only its rings there, so foreign coasts inside the map are land rather than sea.
+        # Every country but South Korea with land in the window (North Korea, Japan's Tsushima...), keeping only
+        # its rings there, so foreign coasts inside the map are land rather than sea. South Korea's land comes
+        # from the much more detailed SGIS boundaries (korea_boundaries).
         countries = []
-        for f in self._features("ne_50m_admin_0_countries"):
-            if f["properties"].get("ADM0_A3") == "USA":
+        for f in self._features("ne_10m_admin_0_countries"):
+            if f["properties"].get("ADM0_A3") == "KOR":
                 continue
             rings = [r for r in geojson_rings(f["geometry"]) if bbox_intersects(r, BBOX)]
             if rings:
                 countries.append({"name": f["properties"]["ADMIN"], "rings": rings})
         lakes = []
-        for f in self._features("ne_50m_lakes"):
+        for f in self._features("ne_10m_lakes"):
             rings = geojson_rings(f["geometry"])
             if rings and bbox_intersects(rings[0], BBOX):
                 lakes.append({"name": f["properties"].get("name"), "rings": rings})
         rivers = []
-        for f in self._features("ne_50m_rivers_lake_centerlines"):
+        for f in self._features("ne_10m_rivers_lake_centerlines"):
             p = f["properties"]
             for line in geojson_lines(f["geometry"]):
                 if bbox_intersects(line, BBOX):
                     rivers.append(
-                        {"name": p.get("name"), "rank": p.get("scalerank", 10), "featurecla": p.get("featurecla"), "line": line}
+                        {"name": p.get("name"), "rank": int(p.get("scalerank", 10)), "featurecla": p.get("featurecla"), "line": line}
                     )
         return {
-            "vintage": f"Natural Earth {TAG} (1:50m)",
+            "vintage": f"Natural Earth {TAG} (1:10m)",
             "_files": [self._path(n) for n in self.FILES],
             "countries": countries,
             "lakes": lakes,

@@ -572,6 +572,16 @@ function stateCells(w) {
   return w._stateCells;
 }
 
+/** Do two rotated boxes {x, y, hw, hh, ang} overlap? Separating-axis test on the four edge directions. */
+function boxesOverlap(a, b) {
+  for (const ang of [a.ang, a.ang + Math.PI / 2, b.ang, b.ang + Math.PI / 2]) {
+    const ux = Math.cos(ang), uy = Math.sin(ang);
+    const r = (q) => q.hw * Math.abs(Math.cos(q.ang) * ux + Math.sin(q.ang) * uy) + q.hh * Math.abs(-Math.sin(q.ang) * ux + Math.cos(q.ang) * uy);
+    if (Math.abs((b.x - a.x) * ux + (b.y - a.y) * uy) > r(a) + r(b)) return false;
+  }
+  return true;
+}
+
 function drawStateLabels(ctx, vp, w, Rpx) {
   const { s } = vp;
   const spaced = "letterSpacing" in ctx;
@@ -596,12 +606,11 @@ function drawStateLabels(ctx, vp, w, Rpx) {
     }
     const sx = (lbl.x - vp.x0) * s, sy = (lbl.y - vp.y0) * s;
     if (sx < -600 || sy < -200 || sx > vp.cssW + 600 || sy > vp.cssH + 200) continue;
-    // Axis-aligned box of the rotated text (approximate width from the em estimate).
+    // The rotated text's own box (approximate width from the em estimate). Testing rotated boxes, not their
+    // axis-aligned hulls, matters when a big tilted name (Gangwon) sits next to small provinces.
     const tw = px * (lbl.text.length * 0.78 + LABEL_SPACING * (lbl.text.length - 1)), th = px * 0.8;
-    const c = Math.abs(Math.cos(lbl.angle)), sn = Math.abs(Math.sin(lbl.angle));
-    const bw = (tw * c + th * sn) / 2, bh = (tw * sn + th * c) / 2;
-    const box = [sx - bw, sy - bh, sx + bw, sy + bh];
-    if (placed.some((p) => box[0] < p[2] && p[0] < box[2] && box[1] < p[3] && p[1] < box[3])) continue;
+    const box = { x: sx, y: sy, hw: tw / 2, hh: th / 2, ang: lbl.angle };
+    if (placed.some((p) => boxesOverlap(box, p))) continue;
     placed.push(box);
     ctx.save();
     ctx.translate(sx, sy);
