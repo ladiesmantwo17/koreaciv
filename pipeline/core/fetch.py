@@ -21,6 +21,7 @@ import hashlib
 import http.client
 import itertools
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -35,6 +36,15 @@ USER_AGENT = "civ-usa-visualizer/0.1 (open data pipeline)"
 OFFLINE = False  # set by the CLI's --offline flag
 RETRIES = 3  # total attempts per download
 BACKOFF = 2.0  # seconds before the 2nd attempt; doubles each time
+
+
+_SECRET_PARAM = re.compile(r"((?:apiKey|serviceKey|api_key)=)[^&#]+", re.IGNORECASE)
+
+
+def redact(url: str) -> str:
+    """`url` with API keys masked. Use it wherever a URL is printed, raised or recorded in a manifest: manifests feed
+    the Almanac's bibliography (web/data/sources.json), which is published."""
+    return _SECRET_PARAM.sub(lambda m: m.group(1) + "REDACTED", url)
 
 
 class OfflineError(RuntimeError):
@@ -59,7 +69,7 @@ def _retryable(exc: BaseException) -> bool:
 def url_exists(url: str, timeout: int = 30) -> bool:
     """True if the server has `url`. Tries HEAD, then a 1-byte ranged GET (some servers, e.g. EIA, 503 on HEAD)."""
     if OFFLINE:
-        raise OfflineError(f"--offline: cannot check {url}")
+        raise OfflineError(f"--offline: cannot check {redact(url)}")
     for method, headers in (("HEAD", None), ("GET", {"Range": "bytes=0-0"})):
         try:
             with urllib.request.urlopen(_request(url, method, headers), timeout=timeout) as r:
@@ -94,14 +104,14 @@ def _fetch_to(url: str, tmp: Path, timeout: int, headers: dict | None, expect_bi
         length = resp.headers.get("Content-Length")
         identity = not resp.headers.get("Content-Encoding")
         if expect_binary and ctype.startswith("text/html"):
-            raise UnexpectedContentError(f"{url} returned an HTML page (Content-Type {ctype!r}), not a data file")
+            raise UnexpectedContentError(f"{redact(url)} returned an HTML page (Content-Type {ctype!r}), not a data file")
         with open(tmp, "wb") as out:
             while chunk := resp.read(1 << 20):
                 out.write(chunk)
                 digest.update(chunk)
                 size += len(chunk)
     if length and identity and length.strip().isdigit() and size != int(length):
-        raise ConnectionError(f"short read: got {size} of {length} bytes from {url}")
+        raise ConnectionError(f"short read: got {size} of {length} bytes from {redact(url)}")
     return digest.hexdigest(), size
 
 
@@ -116,10 +126,10 @@ def _download_with(
     if dest.exists() and not force:
         return dest
     if OFFLINE:
-        raise OfflineError(f"--offline: {source_id}/{rel_path} is not cached ({url})")
+        raise OfflineError(f"--offline: {source_id}/{rel_path} is not cached ({redact(url)})")
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + ".part")
-    print(f"    ↓ {url}{note}")
+    print(f"    ↓ {redact(url)}{note}")
     for n in range(1, RETRIES + 1):
         try:
             sha, size = attempt(tmp)
@@ -131,13 +141,13 @@ def _download_with(
             if isinstance(exc, urllib.error.HTTPError):
                 exc.close()
             wait = BACKOFF * 2 ** (n - 1)
-            print(f"      attempt {n} failed ({exc}); retrying in {wait:g}s")
+            print(f"      attempt {n} failed ({redact(str(exc))}); retrying in {wait:g}s")
             time.sleep(wait)
     tmp.replace(dest)
 
     manifest = read_manifest(source_id)
     manifest[rel_path] = {
-        "url": url,
+        "url": redact(url),
         "sha256": sha,
         "bytes": size,
         "retrieved": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -183,7 +193,7 @@ def _stream_prefix(url: str, tmp: Path, prefix: bytes, header_start: bytes, time
         header = resp.readline()
         received += len(header)
         if not header.startswith(header_start):
-            raise UnexpectedContentError(f"{url}: unexpected first line {header[:80]!r} (wanted {header_start!r}…)")
+            raise UnexpectedContentError(f"{redact(url)}: unexpected first line {header[:80]!r} (wanted {header_start!r}…)")
         for line in itertools.chain([header], iter(resp.readline, b"")):  # lazily: stop early
             if line is not header:
                 received += len(line)
@@ -198,10 +208,10 @@ def _stream_prefix(url: str, tmp: Path, prefix: bytes, header_start: bytes, time
             size += len(line)
     if not past_block:  # reached EOF: make sure it was the real end of the body
         if length and identity and length.strip().isdigit() and received != int(length):
-            raise ConnectionError(f"short read: stream ended after {received} of {length} bytes from {url}")
+            raise ConnectionError(f"short read: stream ended after {received} of {length} bytes from {redact(url)}")
         # (a chunked body cut short raises IncompleteRead inside http.client: retried as well)
     if not rows:
-        raise UnexpectedContentError(f"{url}: no rows starting with {prefix!r}")
+        raise UnexpectedContentError(f"{redact(url)}: no rows starting with {prefix!r}")
     return digest.hexdigest(), size, rows
 
 

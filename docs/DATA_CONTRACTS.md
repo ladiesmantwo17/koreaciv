@@ -82,111 +82,95 @@ low/med/high) ≥ 30% of land samples. NLCD 21 (developed open space) counts tow
 
 ## cities.json
 
-A list sorted by population, descending:
+A list sorted by population, descending (koreaciv: 85 cities, from KOSIS via `pipeline/build/stats.py`):
 
 ```jsonc
 {
-  "id": "35620",                  // 5-digit CBSA code
-  "name": "New York", "full": "New York-Newark-Jersey City, NY-NJ Metro Area",
-  "states": ["NY", "NJ"], "metro": true, "capital": false,   // capital: the national capital (Washington)
-  "x": 3912.1, "y": 1100.4,       // principal city's true position (map km)
-  "cell": 4567,                   // land cell (owner >= 0), unique per city where possible; banners anchor here
-  "population": 20112448, "employed": 9876543,
-  "yields": {"food": 15523, "production": 1059252, "gold": 2.1e12, "science": 1470849, "culture": 252479},  // any may be null
-  "jobs": {"agriculture": 123, "...": null},
-  "median_income": 98000, "median_rent": 1700, "home_value": 650000, "unemployment": 0.0578, "rent_burden": 0.227,
-  "gdp": 2.1e12, "gdp_year": 2024,                       // BEA, current dollars; null if unavailable
-  "gdp_by_industry": {"manufacturing": 1.2e11, "...": null},  // optional. BEA-withheld (D) county values are
-                       // recovered from parent/sibling lines, else the parent's remainder is split in national proportions
-  "gdp_undisclosed": null,          // optional: total minus the industries above when some stay null (usd), else null
-  "gdp_estimated": ["utilities"],   // optional: industries whose value includes an apportioned county figure, or null
-  "growth": 0.0174, "growth_years": [2021, 2025],         // population change, see below
-  "counties": ["34003", "36005", "..."],                  // member county GEOIDs (OMB delineation, list 1), sorted
-  "footprint": [3721, 3722, 3845, "..."],                 // US land cells of the metro, sorted (see below)
-  "pop_series": {"2020": 20081935, "2021": 19708911, "...": null, "2025": 20112448},  // PEP, or null
-  "ranks": {"population": 1, "gdp": 1, "gdp_per_capita": 12, "growth": 301,
-            "food": 1, "production": 1, "gold": 1, "science": 1, "culture": 1},     // 1 = top; null if value null
-  "peers": ["31080", "16980", "..."]                      // ids of the 5 cities closest in population
+  "id": "11000",                  // 5-digit string: province code + "000" for Seoul, Busan, Daegu, Incheon, Daejeon,
+                                  // Ulsan, Sejong (each a whole province); "29000" for Gwangju (its five gu inside
+                                  // Jeonnam-Gwangju); the si-gun-gu code for every si (41110 = Suwon)
+  "name": "Seoul", "name_en": "Seoul", "name_ko": "서울특별시",   // name: name_en without "-si", unless a bigger city has it
+  "full": "Seoul",                // "Suwon-si, Gyeonggi" for a si
+  "states": ["SEL"], "metro": true, "capital": true,   // metro: always true (no micropolitan tier in Korea)
+  "x": 259.8, "y": 180.0,         // centre of the city's most built-up footprint cell (map km)
+  "cell": 2166,                   // land cell (owner >= 0), unique per city; banners anchor here
+  "population": 9299548, "employed": 4996600,           // resident registration (Dec); Regional Employment Survey
+  "yields": {"food": 2700, "production": 545175, "gold": 5.53e14, "science": 1040294, "culture": 62628},  // any may be null
+  "jobs": {"manufacturing": 199805, "...": null},       // workers by KSIC section (see nation.json industries)
+  "median_income": null, "median_rent": null, "home_value": null, "rent_burden": null,   // no Korean source yet: null
+  "unemployment": 0.0362,
+  "gdp": 5.53e14, "gdp_year": 2023,                      // GRDP, current won; null if unavailable
+  "gdp_by_industry": null,                               // optional; not built for Korea yet
+  "growth": -0.0221, "growth_years": [2021, 2025],       // population change, see below
+  "counties": ["11110", "11140", "..."],                 // member si-gun-gu units (world.json counties), sorted
+  "footprint": [1990, 2077, "..."],                      // land cells of the city, sorted (see below)
+  "pop_series": {"2015": 10022181, "...": null, "2025": 9299548},   // December of each year, today's borders
+  "ranks": {"population": 1, "gdp": 1, "gdp_per_capita": 15, "growth": 43,
+            "food": 61, "production": 1, "gold": 1, "science": 1, "culture": 1},     // 1 = top; null if value null
+  "peers": ["26000", "28000", "..."]                     // ids of the 5 cities closest in population
 }
 ```
 
-* **`footprint`**: the hexes that make up the metro on the map (City view). A US land cell (`owner >= 0`) belongs to
-  a city when at least 4 of its 7 county samples (`_world.county_samples`) fall in the CBSA's member counties. The
-  city's own `cell` is always included, even when it fails that test (a small metro, or a banner cell nudged away), so
-  `footprint` is never empty. A cell is in at most one footprint by the majority rule, but a city's own `cell` may also
-  sit in a bigger neighbour's footprint.
-* **`counties`**: the CBSA's member counties from the OMB delineation (`cbsa_delineation`, list 1), the same list GDP is
-  summed over. Some may be outside the map's county list (none are, today).
-* **`pop_series`**: `{year (string): population}` for every year of the population-estimates vintage (2020 … latest,
-  `pep_population`), on today's metro borders. A year without an estimate is `null`; the whole field is `null` when the
-  CBSA is not in the estimates or its county list there differs from the delineation (the same guard as `growth`).
-  These are PEP numbers, so the latest year will not equal the ACS `population`.
-* **`ranks`**: rank among all cities in cities.json (metro and micro), 1 = highest, for `population`, `gdp`,
-  `gdp_per_capita` (`gdp / population`), `growth` (1 = fastest growing) and each yield key. `null` where the value is
-  null; non-null ranks are a permutation of 1..N, ties broken by population.
+* **Money is won (KRW)**: the Gold yield has `"unit": "krw"` and the frontend formats it with ₩.
+* **`footprint`**: a land cell (`owner >= 0`) belongs to a city when at least 4 of its 7 si-gun-gu samples
+  (`_world.county_samples`) are the city's units; a city with no such cell gets the cell with the most samples. The
+  city's own `cell` is always included, so `footprint` is never empty.
+* **`cell`, `x`, `y`**: the footprint cell with the highest WorldCover "developed" share (many si cover farmland and
+  mountains around one urban core); bigger cities choose first, and a city whose cells are all taken moves to a free
+  cell up to 2 rings away.
+* **Statistics**: provinces and the nation are sums of their matched si-gun-gu rows on 2026 borders (`stats.py` prints
+  where that differs from a published total). Incheon's pre-2026 Jung-gu, Dong-gu and Seo-gu count only in Incheon's
+  total; a province without si-gun-gu rows (Sejong) takes its province total. Data years: population and employment
+  2025, jobs 2024, Food 2024 H1, GRDP 2023 (nation.json `vintage`, `gdp_vintage`).
+* **`ranks`**: rank among all cities, 1 = highest, for `population`, `gdp`, `gdp_per_capita` (`gdp / population`),
+  `growth` (1 = fastest growing) and each yield key. `null` where the value is null; non-null ranks are a permutation
+  of 1..N, ties broken by population.
 * **`peers`**: the 5 other cities whose population is closest to this one's, by ratio (|log(p / q)|), nearest first.
 
-**Growth** (cities, states and `nation.nation`): `growth = population(end) / population(2021) - 1`, a fraction
-(0.0174 = +1.74%), over `growth_years = [2021, end]`, where `end` equals nation.json `year` (the ACS year the panels
-show). Both populations come from one vintage of the Census population estimates (PEP, source `pep_population`), which
-estimates every year on the current (July 2023) metro delineations and with the same methods. So a city's growth is
-like for like: no county added or dropped between the two years (e.g. Chicago without Kenosha County in both years,
-Connecticut's planning regions back to 2020, renamed areas such as Kiryas Joel-Poughkeepsie-Newburgh), and no mix of
-estimate vintages. `population` itself stays the ACS 1-year total; the two are different estimates and will not
-divide exactly. The same `growth_years` is used in every file; it is null only when no estimates were fetched.
-`growth` is **null** (never a guess) when:
-
-* |growth| > 25% (a sanity cap; no area comes near it);
-* for cities: the CBSA is not in the PEP metro file, or its member counties there differ from the OMB delineation
-  the rest of the map uses (`cbsa_delineation`). See `pipeline/build/growth.py`.
-
-Currently every city, every state and the nation have a rate. `check` fails if a state or the nation has none while
-`growth_years` is set, if rows disagree on `growth_years`, or if it does not end at nation.json `year`.
+**Growth** (cities, states and `nation.nation`): `growth = population(end) / population(2021) - 1`, a fraction, over
+`growth_years = [2021, end]`, where `end` equals nation.json `year`. Both populations are December resident
+registration counts summed over today's si-gun-gu units, so a border change (Gunwi joining Daegu in 2023) is not
+growth. `growth` is **null** (never a guess) when a year is missing or |growth| > 50% (a sanity cap; Korean new towns
+do grow fast: Yangju +25%). `check` fails if a state or the nation has none while `growth_years` is set, if rows
+disagree on `growth_years`, or if it does not end at nation.json `year`.
 
 ## states.json
 
-A list in the same order as world.json `states`, each with the same economic fields as a city (`population`, `employed`,
-`yields`, `jobs`, medians, `unemployment`, `rent_burden`, `gdp`, …) plus `fips`, `abbr`, `name`,
-`growth`/`growth_years` (as above), `ranks: {yieldKey: 1..49}` (1 = largest), and `label: {x, y, angle, size}` (null
-for a state without hexes, i.e. DC). `label` is an optional suggested anchor for the big state name: `angle` in degrees
-clockwise, `size` a suggested font height in map km, clamped to 14..110 km. The 14 km minimum can exceed very small
-states (RI, DE), so the frontend should still clamp or hide those labels. The frontend may compute its own.
+A list in the same order as world.json `states` (16 provinces), each with the same economic fields as a city plus
+`fips`, `abbr`, `name`, `name_ko`, `growth`/`growth_years` (as above), `ranks: {yieldKey: 1..16}` (1 = largest), and
+`label: {x, y, angle, size}`, an optional suggested anchor for the big province name (`angle` in degrees clockwise,
+`size` a font height in map km, clamped to 14..110 km). The frontend computes its own labels (web/js/world.js).
 
 Also, per state:
 
 ```jsonc
-"land": {"forest": 0.312, "crop": 0.204, "pasture": 0.051, "grass": 0.12, "shrub": 0.08, "wetland": 0.06,
-         "developed": 0.044},   // or null (no hexes, i.e. DC)
-"energy": {"unit": "MW", "total": 30530,
-           "by_type": {"nuclear": 3937, "hydro": 0, "coal_plant": 0, "gas_plant": 5100, "geothermal": 0,
-                       "pumped_storage": 0, "wind": 0, "solar": 7250, "battery": 4200},
-           "sites": {"nuclear": 1, "hydro": 0, "...": 0},
-           "note": "Only the mapped sites in resources.json ... not the state's total capacity."}
+"land": {"forest": 0.91, "crop": 0.056, "pasture": 0.0, "grass": 0.015, "shrub": 0.0, "wetland": 0.0,
+         "developed": 0.016},   // Gangwon; or null
+"energy": null                  // MW of mapped power plants (resources.json); null until resources.json is built
 ```
 
 * **`land`**: land-cover shares as **0..1 fractions**: the mean of world.json `pct` over the state's cells
-  (`owner == index`) that have land-cover samples (`cover > 0`). Keys are world.json `pct` keys. `null` for a state
-  without such cells (DC).
-* **`energy`**: MW summed from resources.json items whose `cell` is in the state, for every resource type with unit
-  `MW` (all such types appear; `0` means no mapped site, a real zero for the map, not for the state). **It only counts
-  the mapped sites above each type's threshold** (e.g. gas plants ≥ 1,500 MW, wind ≥ 500 MW per hex; see the types'
-  `description`), so it is **not** the state's total generating capacity; `note` says so in plain words for the UI.
-  Items count in their resources.json `state`; a site EIA files once per state (Hoover Dam, AZ + NV) is one item
-  and counts in the state of its larger part. `sites` = number of mapped sites per type.
-  `energy` is `null` if resources.json was not built.
+  (`owner == index`) that have land-cover samples (`cover > 0`).
+* **`energy`**: MW summed from resources.json items of every type with unit `MW` (the mapped sites only, not the
+  province's total capacity; `note` says so); `null` if resources.json was not built.
 
 ## nation.json
 
 ```jsonc
 {
-  "vintage": "ACS 2025 1-year", "year": 2025,
-  "gdp_vintage": "BEA CAGDP2, 2024",
-  "nation": { /* same economic shape as a city */ },
+  "vintage": "KOSIS: resident registration, December 2015–2025; Regional Employment Survey 2025 H2; ...", "year": 2025,
+  "gdp_vintage": "KOSIS: GRDP 2023 (current prices)",
+  "nation": { /* same economic shape as a city: sums of the provinces */ },
   "yields": [{"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Food", "color": "#7fbf3f",
-              "unit": "workers|usd", "description": "..."}],
-  "industries": {"agriculture": "Agriculture, forestry, fishing & hunting"}
+              "unit": "workers|krw", "industries": ["agriculture"], "description": "..."}],
+  "industries": {"agriculture": "Agriculture, forestry & fishing (employed residents)", "manufacturing": "Manufacturing"}
 }
 ```
+
+* **Yields**: Food = employed residents in agriculture, forestry & fishing (where they live; the establishment survey
+  misses farm households); Production = manufacturing + construction + mining, Science = professional/scientific +
+  information & communication, Culture = arts, sports & recreation (workers of establishments, where they work);
+  Gold = GRDP. `jobs` keys are KSIC sections; there is no public administration (section O is not surveyed).
 
 ## lenses.json
 

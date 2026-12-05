@@ -72,7 +72,7 @@ export async function mount(ctx) {
     description: "Active-duty service members among residents aged 16+, by county, counted where they live (ACS 5-year B23025). Each hex takes the county at its centre.",
   });
   const perResLens = () => stateLens(data, "def-per-resident", (abbr) => mil.states?.[abbr]?.spending?.per_resident ?? null, {
-    name: "Defense $ per resident", emoji: "💵", format: "usd", unit: "$ per resident", ramp: SPEND_RAMP, source: "oldcc_spending",
+    name: "Defense $ per resident", emoji: "💵", format: "krw", unit: "$ per resident", ramp: SPEND_RAMP, source: "oldcc_spending",
     description: `Defense contracts, grants and payroll per resident, by state (${vint.spending || "OLDCC"}). Contracts follow the place of performance.`,
   });
   mapPicker(ctx, mapRow, {

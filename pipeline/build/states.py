@@ -1,9 +1,9 @@
-"""States: the same economic profile as a city (ACS 1-year + BEA GDP), ranks, and a label anchor.
+"""States (Korean provinces, si-do): the same economic profile as a city (KOSIS, build/stats.py), ranks, and a label anchor.
 
 Also land-cover shares over the state's hexes and the MW of the power plants mapped in resources.json
 (only the sites above each type's threshold, so not the state's total capacity).
 
-Ranks are among the lower 48 + DC (1 = largest). The label anchor is the state's
+Ranks are among the 16 provinces (1 = largest). The label anchor is the state's
 "pole of inaccessibility" on the hex map (the hex farthest from the border, by hex
 steps, or one nearly as deep that fits a bigger name), turned along the state's long axis
 when that helps, and sized to fit the run of the state's own hexes through the anchor.
@@ -20,10 +20,10 @@ from collections import deque
 from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
-from .growth import Growth
-from .yields import YIELDS, economy, gdp_profile
+from .growth import BASELINE_YEAR, growth
+from .yields import economy, yield_defs
 
-REQUIRES = ["_world", "census_boundaries", "acs_1yr", "bea_gdp", "pep_population", "resources.json"]
+REQUIRES = ["_world", "_stats", "korea_boundaries", "resources.json"]
 PRODUCES = ["states.json"]
 
 MIN_LABEL_KM, MAX_LABEL_KM = 14.0, 110.0  # suggested font height range, map km
@@ -153,37 +153,36 @@ def energy_by_state() -> dict[str, dict] | None:
 
 def build() -> None:
     world = load_interim("_world")
-    acs_all = load_interim("acs_1yr")
-    acs = acs_all["geos"]
-    growth = Growth(load_interim("pep_population"), acs_all["year"])  # Census estimates, see growth.py
-    bea = load_interim("bea_gdp")
+    stats = load_interim("_stats")
     grid = HexGrid(**world["grid"])
     owner = world["owner"]
-    names = {s["fips"]: s for s in load_interim("census_boundaries")["states"]}
+    names = {s["fips"]: s for s in load_interim("korea_boundaries")["states"]}
+    yields = yield_defs(stats)
+    year = stats["years"][-1]
 
     energy = energy_by_state()
     if energy is None:
         print("    resources.json not built yet: energy left null")
     states = []
     for i, fips in enumerate(world["states"]):
-        meta = names.get(fips, {"abbr": None, "name": fips})
-        rec = acs.get("0400000US" + fips, {})
-        econ = economy(rec, gdp_profile(bea["states"].get(fips), bea["year"]))
+        meta = names[fips]
+        rec = stats["provinces"][fips]
         states.append(
             {
                 "fips": fips,
                 "abbr": meta["abbr"],
                 "name": meta["name"],
-                **econ,
-                "growth": growth.state(fips),
-                "growth_years": growth.years,
+                "name_ko": meta["name_ko"],
+                **economy(rec, stats, yields),
+                "growth": growth(rec["pop"], year),
+                "growth_years": [BASELINE_YEAR, year],
                 "ranks": {},
                 "label": label_anchor(grid, owner, i, meta["name"]),
                 "land": land_shares(world, i),
                 "energy": dict(energy.get(meta["abbr"]) or energy[""]) if energy is not None else None,
             }
         )
-    for y in YIELDS:
+    for y in yields:
         key = y["key"]
         ranked = sorted((s for s in states if s["yields"][key] is not None), key=lambda s: -s["yields"][key])
         for r, s in enumerate(ranked, 1):

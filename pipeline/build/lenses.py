@@ -70,7 +70,7 @@ COUNTY_LENSES = {
         lambda r: r.get("B19013_001"),
         {
             "group": "prosperity", "name": "Income", "icon": "l-income", "emoji": "💵",
-            "unit": "median household income, $", "format": "usd", "scale": "linear",
+            "unit": "median household income, $", "format": "krw", "scale": "linear",
             "higher_is": "good",
             "ramp": ["#3a1c0b", "#7a4413", "#b8781f", "#e3b23c", "#f6e27f", "#fffbe0"],
             "description": "Median household income of the counties in each hex, weighted by population "
@@ -81,7 +81,7 @@ COUNTY_LENSES = {
         lambda r: r.get("B25077_001"),
         {
             "group": "prosperity", "name": "Home value", "icon": "l-home", "emoji": "🏠",
-            "unit": "median home value, $", "format": "usd", "scale": "log",
+            "unit": "median home value, $", "format": "krw", "scale": "log",
             "higher_is": "neutral",
             "ramp": ["#0b2a2e", "#165a5c", "#2f8f83", "#7cc29a", "#d4ecb0", "#ffffe0"],
             "description": "Median value of owner-occupied homes, weighted by population (ACS B25077).",
