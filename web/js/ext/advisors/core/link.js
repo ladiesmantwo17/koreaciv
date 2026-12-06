@@ -7,6 +7,7 @@
 // createBubbles(app, id): proportional circles drawn as a map overlay (world space), with hit testing.
 import { fin, withAlpha } from "./util.js";
 import { mapArea, frameBox, frameIfHidden } from "./frame.js";
+import { t as tr } from "../../../i18n.js";
 
 const HOVER_COLOR = "#fff3c4";
 const GOLD = "#ffd36a";
@@ -84,7 +85,7 @@ export function createLinker(app) {
     const inset = 22;
     const inside = cx >= area.x0 + 4 && cx <= area.x1 - 4 && cy >= area.y0 + 4 && cy <= area.y1 - 4;
     ctx.save();
-    ctx.font = "600 12px -apple-system, 'Segoe UI', system-ui, sans-serif";
+    ctx.font = "600 12px -apple-system, 'Segoe UI', system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
     if (inside) {
@@ -129,7 +130,7 @@ export function createLinker(app) {
       ctx.stroke();
       ctx.fill();
       ctx.restore();
-      label(ctx, `${t.label} (off screen)`, ax, ay + (cy > ay ? -18 : 18), area);
+      label(ctx, tr("{label} (off screen)", { label: t.label }), ax, ay + (cy > ay ? -18 : 18), area);
     }
     ctx.restore();
   }

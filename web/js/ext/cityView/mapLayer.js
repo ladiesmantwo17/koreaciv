@@ -7,8 +7,8 @@ import { compact } from "./fmt.js";
 import { css } from "../../color.js";
 import { LAND, resourceValue } from "./model.js";
 
-const SANS = "-apple-system, 'Segoe UI', system-ui, sans-serif";
-const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
+const SANS = "-apple-system, 'Segoe UI', system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif";
+const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Nanum Myeongjo", AppleMyungjo, Batang, serif';
 const reduced = (() => {
   try { return matchMedia("(prefers-reduced-motion: reduce)"); } catch { return { matches: false }; }
 })();

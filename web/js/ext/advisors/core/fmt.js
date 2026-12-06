@@ -1,7 +1,8 @@
 // Number formatting for the advisor kit, built on web/js/format.js.
 // Formats follow lenses.json / counties.json: int | usd | pct (0..1 fraction) | float | minutes | years | km2 | text,
 // plus a few of our own: money (compact $), signed (signed %), lq (×1.23), mw, count, ratio (×4.2).
-import { compact, dollars, int, money, pct } from "../../../format.js";
+import { compact, compactKo, dollars, int, money, pct } from "../../../format.js";
+import { KO } from "../../../i18n.js";
 import { fin } from "./util.js";
 
 export { compact, dollars, int, money, pct };
@@ -11,6 +12,7 @@ export const signedPct = (g, d = 1) => (fin(g) ? `${g >= 0 ? "+" : "−"}${Math.
 // Counts to three significant figures (1.12M vs 1.11M rather than 1.1M twice).
 export function count3(n) {
   if (!fin(n)) return "–";
+  if (KO) return compactKo(n);
   const a = Math.abs(n);
   const sig = (d, unit) => (n / d).toFixed(a / d >= 100 ? 0 : a / d >= 10 ? 1 : 2) + unit;
   if (a >= 1e12) return sig(1e12, "T");
@@ -52,7 +54,7 @@ export function fmtCell(format, v, unit) {
   const a = Math.abs(v);
   switch (format) {
     case "int": case "count": return a >= 1e4 ? count3(v) : int(v);
-    case "krw": return a >= 1e4 ? `₩${count3(v)}` : dollars(v);
+    case "krw": return a >= 1e4 ? (KO ? `${count3(v)}원` : `₩${count3(v)}`) : dollars(v);
     case "money": return money(v);
     case "km2": return a >= 1e5 ? `${count3(v)} km²` : `${int(v)} km²`;
     case "float": return a >= 1e4 ? count3(v) : fmtValue(format, v, unit);

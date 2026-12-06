@@ -1,8 +1,10 @@
 // Top-bar search over cities and states: prefix matches first, then word-prefix, then substring; ties by population.
 import { esc, popShort } from "../format.js";
 import { icon } from "../ui/icon.js";
+import { t } from "../i18n.js";
 
-const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// Hangul syllables are kept (NFC again after dropping Latin accents, so 서 is not split into jamo).
+const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").normalize("NFC").toLowerCase().replace(/[^a-z0-9가-힣]+/g, " ").trim();
 const MAX = 8;
 
 /**
@@ -14,19 +16,19 @@ export function initSearch(opts) {
   if (!input || !box) return { focus() {}, close() {}, get isOpen() { return false; } };
   // The full placeholder only fits the wide search box; narrower ones say just "Search".
   const narrow = matchMedia("(max-width: 1120px)");
-  const setPlaceholder = () => (input.placeholder = narrow.matches ? "Search" : "Search cities & provinces");
+  const setPlaceholder = () => (input.placeholder = narrow.matches ? t("Search") : t("Search cities & provinces"));
   setPlaceholder();
   narrow.addEventListener?.("change", setPlaceholder);
 
   const entries = [];
   for (const c of opts.cities || []) {
-    entries.push({ kind: "city", city: c, name: c.name, n: norm(c.name), full: norm(c.full), pop: c.population || 0,
+    entries.push({ kind: "city", city: c, name: c.name, n: norm(c.name), full: norm(`${c.full} ${c.name_ko || ""}`), pop: c.population || 0,
       sub: c.full || "", label: c.name });
   }
   (opts.states || []).forEach((s, index) => {
     if (!s) return;
-    entries.push({ kind: "state", index, name: s.name, n: norm(s.name), full: norm(s.abbr), abbr: (s.abbr || "").toLowerCase(),
-      pop: s.population || 0, sub: "State", label: s.name });
+    entries.push({ kind: "state", index, name: s.name, n: norm(s.name), full: norm(`${s.abbr} ${s.name_ko || ""}`), abbr: (s.abbr || "").toLowerCase(),
+      pop: s.population || 0, sub: t("Province"), label: s.name });
   });
 
   let results = [];
@@ -64,7 +66,7 @@ export function initSearch(opts) {
 
   function render() {
     if (!results.length) {
-      box.innerHTML = input.value.trim() ? `<div class="sr-empty">No city or state matches “${esc(input.value.trim())}”</div>` : "";
+      box.innerHTML = input.value.trim() ? `<div class="sr-empty">${t("No city or province matches “{q}”", { q: esc(input.value.trim()) })}</div>` : "";
       box.hidden = !input.value.trim();
       input.setAttribute("aria-expanded", String(!box.hidden));
       input.removeAttribute("aria-activedescendant");

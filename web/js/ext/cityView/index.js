@@ -17,6 +17,7 @@ import { createBannerFocus } from "./bannerFocus.js";
 import { render, goToSection } from "./screen.js";
 import { icon } from "../../ui/icon.js";
 import { esc } from "../../format.js";
+import { t as tr, plural } from "../../i18n.js";
 
 const MODE = "city";
 const CSS_HREF = new URL("../../../css/cityview.css", import.meta.url).href;
@@ -56,8 +57,8 @@ export async function install(app) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "cv-open";
-    b.innerHTML = `<span class="cv-open-ic" aria-hidden="true">${icon("layers", "▦", { size: 15 })}</span><span>Open City View</span><span class="cv-open-go" aria-hidden="true">›</span>`;
-    b.title = `Open ${city.name} in the City View: its metro on the map, citizens, economy, workforce, resources and peers`;
+    b.innerHTML = `<span class="cv-open-ic" aria-hidden="true">${icon("layers", "▦", { size: 15 })}</span><span>${tr("Open City View")}</span><span class="cv-open-go" aria-hidden="true">›</span>`;
+    b.title = tr("Open {name} in the City View: its area on the map, citizens, economy, workforce, resources and peers", { name: city.name });
     b.onclick = () => openCityView(city);
     head.appendChild(b);
     addDistrictsLink(panel, city);
@@ -66,11 +67,11 @@ export async function install(app) {
   // The quick panel's industry list (ACS C24030: where residents work) is not the City View's Districts (BLS QCEW:
   // industries concentrated in the metro's own jobs). A line under it says so and opens the Districts tab.
   function addDistrictsLink(panel, city) {
-    const sec = [...panel.querySelectorAll(".cp-section")].find((s) => /where (people|residents) work/i.test(s.querySelector("h3")?.textContent || ""));
+    const sec = [...panel.querySelectorAll(".cp-section")].find((s) => /where (people|residents) work|사람들이 일하는 곳/i.test(s.querySelector("h3")?.textContent || ""));
     if (!sec || sec.querySelector(".cv-plink")) return;
     const p = document.createElement("p");
     p.className = "cv-plink";
-    p.innerHTML = `These are broad industry sections. The city's specialised districts, from finer industries in the establishment census (SGIS), are in the City View. <button type="button">Districts ›</button>`;
+    p.innerHTML = `${tr("These are broad industry sections. The city's specialised districts, from finer industries in the establishment census (SGIS), are in the City View.")} <button type="button">${tr("Districts ›")}</button>`;
     p.querySelector("button").onclick = () => openCityView(city, { section: "districts" });
     sec.appendChild(p);
   }
@@ -210,15 +211,15 @@ export async function install(app) {
     }
     const col = `rgb(${m.stateRGB.map((v) => v | 0).join(",")})`;
     const n = m.footprint.length;
-    cv.legend.setAttribute("aria-label", `${m.city.name} metro on the map`);
+    cv.legend.setAttribute("aria-label", tr("{name} on the map", { name: m.city.name }));
     cv.legend.innerHTML = `
-      <div class="cv-ml-t"><i class="cv-ml-sw" style="--sc:${col}"></i><b title="${esc(m.city.full || m.city.name)}">${esc(m.city.name)}</b><span class="cv-ml-k">· ${n} hex${n === 1 ? "" : "es"}</span><button type="button" class="cv-ml-i" aria-controls="cv-ml-body" title="Map key">i</button></div>
-      <div class="cv-ml-sch">${icon("layers", "▦", { size: 11 })}District positions are schematic</div>
+      <div class="cv-ml-t"><i class="cv-ml-sw" style="--sc:${col}"></i><b title="${esc(m.city.full || m.city.name)}">${esc(m.city.name)}</b><span class="cv-ml-k">· ${plural(n, "{n} hex", "{n} hexes")}</span><button type="button" class="cv-ml-i" aria-controls="cv-ml-body" title="${tr("Map key")}">i</button></div>
+      <div class="cv-ml-sch">${icon("layers", "▦", { size: 11 })}${tr("District positions are schematic")}</div>
       <div class="cv-ml-body" id="cv-ml-body">
-        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("pop", "👥", { size: 11 })}≈</span>residents per hex <small>(density × area)</small></div>
-        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("l-developed", "▦", { size: 11 })}%</span>main land use</div>
-        <div class="cv-ml-r"><span class="cv-ml-hex" aria-hidden="true"></span>districts: real specialisations <small>(SGIS)</small></div>
-        <p class="cv-ml-n">The districts are real (industries with a high share of the city's jobs), but their positions are schematic: they are not where the jobs are.</p>
+        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("pop", "👥", { size: 11 })}≈</span>${tr("residents per hex")} <small>${tr("(density × area)")}</small></div>
+        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("l-developed", "▦", { size: 11 })}%</span>${tr("main land use")}</div>
+        <div class="cv-ml-r"><span class="cv-ml-hex" aria-hidden="true"></span>${tr("districts: real specialisations")} <small>(SGIS)</small></div>
+        <p class="cv-ml-n">${tr("The districts are real (industries with a high share of the city's jobs), but their positions are schematic: they are not where the jobs are.")}</p>
       </div>`;
     setLegendOpen(legendOpen ?? false);
   }
@@ -228,7 +229,7 @@ export async function install(app) {
     const b = cv.legend.querySelector(".cv-ml-i");
     if (b) {
       b.setAttribute("aria-expanded", open ? "true" : "false");
-      b.setAttribute("aria-label", open ? "Hide the map key" : "Show the map key");
+      b.setAttribute("aria-label", open ? tr("Hide the map key") : tr("Show the map key"));
     }
   }
 
@@ -288,13 +289,13 @@ export async function install(app) {
     const tip = document.getElementById("tooltip");
     if (!tip) return;
     for (const s of tip.querySelectorAll("span.muted")) {
-      if (s.textContent !== "Click to open the city") continue;
+      if (s.textContent !== tr("Click to open the city")) continue;
       if (hoverCity === cv.city) {
         const br = s.previousSibling;
         if (br && br.nodeName === "BR") br.remove();
         s.remove();
       } else {
-        s.textContent = "Click to open its City View";
+        s.textContent = tr("Click to open its City View");
       }
     }
   });

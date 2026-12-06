@@ -1,7 +1,8 @@
 // Hover tooltips for the map-art layers (HTML strings; every data value is escaped). Each says where the number comes
 // from and the caveat that matters for it (FAF values are model estimates; bases have no published headcount; the
 // trade arc is a drawing aid; curated landmarks are an editorial pick).
-import { esc, compact, int, pct } from "../../format.js";
+import { esc, compact, int, pct, money } from "../../format.js";
+import { KO, t as tr } from "../../i18n.js";
 import { FORT_KINDS, fortKind, WONDER_KINDS } from "../../render/art/sites.js";
 import { MODE_STYLE } from "../../render/art/improvements.js";
 
@@ -10,6 +11,7 @@ const num = (n, d = 1) => (n == null || !Number.isFinite(n) ? "–" : compact(n)
 
 function usd(n) {
   if (n == null || !Number.isFinite(n)) return "–";
+  if (KO) return money(n);
   const a = Math.abs(n);
   if (a >= 1e12) return `₩${(n / 1e12).toFixed(2)} trillion`;
   if (a >= 1e9) return `₩${(n / 1e9).toFixed(a >= 1e10 ? 1 : 2)} billion`;
@@ -17,25 +19,25 @@ function usd(n) {
   return `₩${int(n)}`;
 }
 
-const HUB_NAME = { L: "Large airport (10M+ passengers)", M: "Medium airport (1M+ passengers)", S: "Small airport" };
+const HUB_NAME = { L: tr("Large airport (10M+ passengers)"), M: tr("Medium airport (1M+ passengers)"), S: tr("Small airport") };
 
 export const tips = {
   port(p, m) {
     const yr = p.year ?? "";
     const lines = [
       `<b>${esc(p.name)}</b> ${muted(`${esc(p.name_ko || "")} · ${esc(p.state || "")}`)}`,
-      `#${esc(p.rank)} by ship tonnage · <b>${num(p.gt)}</b> gross tons of ships in and out (${esc(yr)})`,
+      tr("#{rank} by ship tonnage · {gt} gross tons of ships in and out ({year})", { rank: esc(p.rank), gt: `<b>${num(p.gt)}</b>`, year: esc(yr) }),
     ];
-    if (p.calls != null) lines.push(`${int(p.calls)} ship calls`);
-    lines.push(muted("Ministry of Oceans and Fisheries (KOSIS): ship traffic, not cargo. Location: Wikidata."));
+    if (p.calls != null) lines.push(tr("{n} ship calls", { n: int(p.calls) }));
+    lines.push(muted(tr("Ministry of Oceans and Fisheries (KOSIS): ship traffic, not cargo. Location: Wikidata.")));
     return lines.join("<br>");
   },
   airport(a) {
     const lines = [`<b>${esc(a.id)} · ${esc(a.name)}</b> ${muted(esc([a.name_ko, a.state].filter(Boolean).join(" · ")))}`];
     if (a.hub) lines.push(esc(HUB_NAME[a.hub] || a.hub));
-    if (a.passengers != null) lines.push(`<b>${num(a.passengers)}</b> passengers (arriving and departing) in ${esc(a.year)}`);
-    if (a.flights != null) lines.push(`${int(a.flights)} flights · ${a.cargo_t != null ? `${num(a.cargo_t)} t of cargo` : ""}`);
-    lines.push(muted("Airport statistics via KOSIS. Location: Wikidata."));
+    if (a.passengers != null) lines.push(tr("{n} passengers (arriving and departing) in {year}", { n: `<b>${num(a.passengers)}</b>`, year: esc(a.year) }));
+    if (a.flights != null) lines.push(`${tr("{n} flights", { n: int(a.flights) })} · ${a.cargo_t != null ? tr("{n} t of cargo", { n: num(a.cargo_t) }) : ""}`);
+    lines.push(muted(tr("Airport statistics via KOSIS. Location: Wikidata.")));
     return lines.join("<br>");
   },
   fort(f, m) {
@@ -60,15 +62,15 @@ export const tips = {
     ].join("<br>");
   },
   wonder(x, m) {
-    const k = WONDER_KINDS[x.kind]?.name || "Wonder";
+    const k = tr(WONDER_KINDS[x.kind]?.name || "Wonder");
     const rule = m.data.wonders?.rules?.find((r) => r.id === x.rule);
     const mt = x.metrics || {};
     const lines = [`<b>${esc(x.name)}</b> ${muted(esc([x.name_ko, x.state].filter(Boolean).join(" · ")))}`];
     if (x.rule === "world_heritage") {
-      lines.push(`${esc(k)} · UNESCO World Heritage${mt.inscribed ? `, inscribed ${esc(mt.inscribed)}` : ""}`);
+      lines.push(`${esc(k)} · ${tr("UNESCO World Heritage")}${mt.inscribed ? `, ${tr("inscribed {year}", { year: esc(mt.inscribed) })}` : ""}`);
     } else {
-      lines.push(`${esc(k)} · #${esc(x.rank)} by visitors among national parks`);
-      if (mt.visits != null) lines.push(`<b>${num(mt.visits)}</b> visitors (${esc(mt.year)})`);
+      lines.push(`${esc(k)} · ${tr("#{rank} by visitors among national parks", { rank: esc(x.rank) })}`);
+      if (mt.visits != null) lines.push(tr("{n} visitors ({year})", { n: `<b>${num(mt.visits)}</b>`, year: esc(mt.year) }));
     }
     if (rule?.text) lines.push(muted(esc(rule.text)));
     return lines.join("<br>");

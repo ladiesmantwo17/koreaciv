@@ -7,6 +7,7 @@
 //   field = {key, label, format, unit, higher_is, source, description, lens?, group, derived?}
 import { fin, ratio } from "./util.js";
 import { frameBox } from "./frame.js";
+import { t as tr, KO } from "../../../i18n.js";
 
 // counties.json column → lens id (the si-gun-gu columns are named after their lenses).
 const COUNTY_LENS = Object.fromEntries([
@@ -22,7 +23,7 @@ const APPROX = new Set(["age", "extinction", "tfr", "income", "home_price"]);
 const SUMS = [["pop_65", "ageing"], ["foreign", "foreign_born"], ["owners", "homeownership"], ["graduates", "bachelors"]];
 const LAND_KEYS = ["forest", "crop", "grass", "shrub", "wetland", "developed"]; // WorldCover has no pasture class
 export const LAND_LABEL = {
-  forest: "Forest", crop: "Cropland & paddies", pasture: "Pasture & hay", grass: "Grassland", shrub: "Shrubland", wetland: "Wetland", developed: "Built-up",
+  forest: tr("Forest"), crop: tr("Cropland & paddies"), pasture: tr("Pasture & hay"), grass: tr("Grassland"), shrub: tr("Shrubland"), wetland: tr("Wetland"), developed: tr("Built-up"),
 };
 export const LAND_COLOR = {
   forest: "#3f7a3a", crop: "#d2c457", pasture: "#93b852", grass: "#b9b06a", shrub: "#c9a874", wetland: "#4f9a86", developed: "#9a8f9e",
@@ -62,17 +63,18 @@ export function buildData(app) {
   const countyVintage = counties?.vintage || "KOSIS";
 
   // --- fields ---------------------------------------------------------------------------------------------------
-  const F = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "Economy", derived: !!o.derived });
+  // Label, unit and description are translated here (tr of an already translated text returns it unchanged).
+  const F = (key, label, format, o = {}) => ({ key, label: tr(label), format, unit: o.unit ? tr(o.unit) : null, higher_is: o.higher_is || "neutral", source: o.source || "", description: tr(o.description || ""), lens: o.lens || null, group: tr(o.group || "Economy"), derived: !!o.derived });
   const econFields = () => [
-    F("population", "Population", "int", { unit: "people", source: "kosis_population", group: "People", description: `Registered residents, December ${nation.year || ""} (resident registration).`, lens: "density" }),
-    F("growth", "Growth", "signed", { unit: "population change", higher_is: "neutral", source: "kosis_population", group: "People", description: `Change in registered residents ${(nat.growth_years || []).join("–")} (December, on today's borders).`, lens: "growth" }),
-    F("gdp", "GRDP", "money", { unit: "₩ per year", source: "kosis_grdp", description: `${nation.gdp_vintage || "KOSIS GRDP"}: gross regional domestic product in current won, counted where the work is done.` }),
+    F("population", "Population", "int", { unit: "people", source: "kosis_population", group: "People", description: tr("Registered residents, December {y} (resident registration).", { y: nation.year || "" }), lens: "density" }),
+    F("growth", "Growth", "signed", { unit: "population change", higher_is: "neutral", source: "kosis_population", group: "People", description: tr("Change in registered residents {years} (December, on today's borders).", { years: (nat.growth_years || []).join("–") }), lens: "growth" }),
+    F("gdp", "GRDP", "money", { unit: "₩ per year", source: "kosis_grdp", description: tr("{src}: gross regional domestic product in current won, counted where the work is done.", { src: tr(nation.gdp_vintage || "KOSIS GRDP") }) }),
     F("gdp_pc", "GRDP per person", "krw", { unit: "₩ per resident", higher_is: "good", source: "kosis_grdp", description: "GRDP ÷ registered residents.", lens: "gdp_pc" }),
     F("home_value", "Home price", "krw", { unit: "median sale price", source: "rone", group: "Prosperity", description: "Median sale price of all housing (Korea Real Estate Board, Monthly Housing Price Survey). Provinces, whole-province cities and Gwangju only." }),
     F("median_rent", "Rent", "krw", { unit: "median monthly rent", source: "rone", group: "Prosperity", description: "Median monthly rent of homes let on monthly rent (wolse), deposit not included (Korea Real Estate Board). Provinces, whole-province cities and Gwangju only." }),
     F("unemployment", "Unemployment", "pct", { unit: "unemployed ÷ labour force", higher_is: "bad", source: "kosis_labour", group: "Prosperity", description: "Unemployed ÷ labour force, residents aged 15+ (Regional Employment Survey).", lens: "unemployment" }),
     F("employed", "Employed", "int", { unit: "employed residents", source: "kosis_labour", description: "Employed residents, where they live (Regional Employment Survey)." }),
-    ...(nation.yields || []).filter((y) => y.unit !== "krw").map((y) => F(`y_${y.key}`, `${y.label} workers`, "int", { unit: "workers", source: y.key === "food" ? "kosis_labour" : "kosis_establishments", group: "Yields", description: y.description })),
+    ...(nation.yields || []).filter((y) => y.unit !== "krw").map((y) => F(`y_${y.key}`, tr("{name} workers", { name: tr(y.label) }), "int", { unit: "workers", source: y.key === "food" ? "kosis_labour" : "kosis_establishments", group: "Yields", description: y.description })),
   ];
   const rollupFields = () => counties ? [...ROLLUP.map((k) => {
     const f = counties.fields.find((x) => x.key === k);
@@ -80,16 +82,16 @@ export function buildData(app) {
     const approx = APPROX.has(k);
     return F(k, f.label + (approx ? " ≈" : ""), f.format, {
       unit: f.unit, higher_is: f.higher_is, source: f.source, group: groupOf(k), lens: COUNTY_LENS[k],
-      description: k === "density" ? `Residents ÷ land area, summed over member si-gun-gu (${countyVintage}).`
-        : `${f.description} Rolled up from si-gun-gu as a population-weighted mean${approx ? " (an approximation: not the area's own figure)" : ""}.`,
+      description: k === "density" ? tr("Residents ÷ land area, summed over member si-gun-gu ({src}).", { src: tr(countyVintage) })
+        : `${tr(f.description)} ${approx ? tr("Rolled up from si-gun-gu as a population-weighted mean (an approximation: not the area's own figure).") : tr("Rolled up from si-gun-gu as a population-weighted mean.")}`,
       derived: true,
     });
   }), ...SUMS.flatMap(([n, p]) => {
     const fn = counties.fields.find((x) => x.key === n), fp = counties.fields.find((x) => x.key === p);
     if (!fn || !fp) return [];
     return [
-      F(n, fn.label, fn.format, { unit: fn.unit, source: fn.source, group: groupOf(n), description: `${fn.description} Summed over member si-gun-gu.`, derived: true }),
-      F(p, fp.label, fp.format, { unit: fp.unit, source: fp.source, group: groupOf(p), lens: COUNTY_LENS[p], description: `${fp.description} Summed counts over member si-gun-gu ÷ their summed bases.`, derived: true }),
+      F(n, fn.label, fn.format, { unit: fn.unit, source: fn.source, group: groupOf(n), description: `${tr(fn.description)} ${tr("Summed over member si-gun-gu.")}`, derived: true }),
+      F(p, fp.label, fp.format, { unit: fp.unit, source: fp.source, group: groupOf(p), lens: COUNTY_LENS[p], description: `${tr(fp.description)} ${tr("Summed counts over member si-gun-gu ÷ their summed bases.")}`, derived: true }),
     ];
   })].filter(Boolean) : [];
 
@@ -178,11 +180,11 @@ export function buildData(app) {
       energy_mw: s.energy ? s.energy.total : null,
     },
   }));
-  const landFields = LAND_KEYS.map((k) => F(`land_${k}`, LAND_LABEL[k], "pct", { unit: "share of land", source: "worldcover", group: "Land", description: `Share of the land in ${LAND_LABEL[k].toLowerCase()} (ESA WorldCover, mean over the area's hexes).`, lens: k === "forest" ? "forest" : k === "developed" ? "developed" : null }));
+  const landFields = LAND_KEYS.map((k) => F(`land_${k}`, LAND_LABEL[k], "pct", { unit: "share of land", source: "worldcover", group: "Land", description: tr("Share of the land in {what} (ESA WorldCover, mean over the area's hexes).", { what: KO ? LAND_LABEL[k] : LAND_LABEL[k].toLowerCase() }), lens: k === "forest" ? "forest" : k === "developed" ? "developed" : null }));
   // Power sites arrive with the Korean resources layer (Phase 5); until then the column would read 0 everywhere.
   const energyFields = resources ? [F("energy_mw", "Mapped power", "mw", { unit: "MW of mapped sites", source: "resources", group: "Energy", description: "Capacity of the power sites mapped as resources (each type above its size threshold): not the total generating capacity." })] : [];
   const states_ = makeLevel({
-    id: "states", label: "Provinces", noun: "province",
+    id: "states", label: tr("Provinces"), noun: tr("province"),
     rows: stateRows,
     fields: [F("name", "Province", "text", { group: "Name" }), ...econFields(), ...rollupFields(), F("land_km2", "Land area", "km2", { unit: "km²", source: "korea_boundaries", group: "Land", derived: true }), ...landFields, ...energyFields],
     highlight: (rows) => ({ states: new Set(rows.map((r) => r.ref)) }),
@@ -201,7 +203,7 @@ export function buildData(app) {
   }));
   const metroByCity = new Map(metroRows.map((r) => [r.ref, r]));
   const metros = makeLevel({
-    id: "metros", label: "Cities", noun: "city",
+    id: "metros", label: tr("Cities"), noun: tr("city"),
     rows: metroRows,
     fields: [F("name", "City", "text", { group: "Name" }), F("states", "Province", "text", { group: "Name" }), ...econFields(), ...rollupFields(), F("land_km2", "Land area", "km2", { unit: "km²", source: "korea_boundaries", group: "Land", derived: true }), ...energyFields],
     highlight: (rows, o = {}) => {
@@ -239,7 +241,7 @@ export function buildData(app) {
     }));
     fields.splice(2, 0, F("metro", "City", "text", { group: "Name", description: "The city the si-gun-gu belongs to; empty for a gun (county)." }));
     counties_ = makeLevel({
-      id: "counties", label: "Si-gun-gu", noun: "si-gun-gu",
+      id: "counties", label: tr("Si-gun-gu"), noun: tr("si-gun-gu"),
       rows: countyRows, fields,
       highlight: (rows) => {
         const cells = new Set();

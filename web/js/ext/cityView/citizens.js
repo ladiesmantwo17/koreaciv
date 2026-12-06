@@ -10,13 +10,14 @@
 import { esc, int, pct } from "../../format.js";
 import { compact } from "./fmt.js";
 import { CATEGORY_COLOR, figureCanvas, loadPainter } from "./figures.js";
+import { t as tr, KO, plural } from "../../i18n.js";
 
 const ROWS = [
-  { id: "workforce", title: "Workforce", sub: "by occupation", noun: ["worker", "workers"], n: null },
-  { id: "age", title: "Generations", sub: "by age", noun: ["resident", "residents"], n: null },
-  { id: "commute", title: "Commute", sub: "how commuters get to work", noun: ["commuter", "commuters"], n: null },
-  { id: "education", title: "Education", sub: "Korean adults 25 and over", noun: ["adult", "adults 25+"], n: 10 },
-  { id: "households", title: "Households", sub: "who lives together", noun: ["household", "households"], n: 10 },
+  { id: "workforce", title: tr("Workforce"), sub: tr("by occupation"), noun: ["worker", tr("workers")], n: null },
+  { id: "age", title: tr("Generations"), sub: tr("by age"), noun: ["resident", tr("residents")], n: null },
+  { id: "commute", title: tr("Commute"), sub: tr("how commuters get to work"), noun: ["commuter", tr("commuters")], n: null },
+  { id: "education", title: tr("Education"), sub: tr("Korean adults 25 and over"), noun: ["adult", tr("adults 25+")], n: 10 },
+  { id: "households", title: tr("Households"), sub: tr("who lives together"), noun: ["household", tr("households")], n: 10 },
 ];
 
 // [singular verb phrase, plural verb phrase] per category, for "1 in 7 workers in X is …" / "7 in 10 … are …".
@@ -84,23 +85,25 @@ export function largestRemainder(counts, keys, n) {
 /** "1 in 7", "3 in 10", "fewer than 1 in 1,000". */
 export function oneIn(share) {
   if (share == null || !Number.isFinite(share)) return null;
-  if (share <= 0) return { text: "none", plural: true };
-  if (share < 0.001) return { text: "fewer than 1 in 1,000", plural: false };
+  if (share <= 0) return { text: tr("none"), plural: true };
+  if (share < 0.001) return { text: tr("fewer than 1 in 1,000"), plural: false };
   if (share >= 0.3) {
     const k = Math.round(share * 10);
-    return k >= 10 ? { text: "nearly all", plural: true } : { text: `${k} in 10`, plural: k !== 1 };
+    return k >= 10 ? { text: tr("nearly all"), plural: true } : { text: tr("{k} in 10", { k }), plural: k !== 1 };
   }
   const n = Math.round(1 / share);
-  return { text: `1 in ${int(n)}`, plural: false };
+  return { text: tr("1 in {n}", { n: int(n) }), plural: false };
 }
 
-function sentence(rowId, key, share, natShare, cityName, noun) {
+function sentence(rowId, key, share, natShare, cityName, noun, lbl) {
   const a = oneIn(share);
   if (!a) return "";
+  // Korean: "서울의 종사자 중 7분의 1: 관리자·전문가 (전국: 9분의 1)" (the English verb phrases do not translate).
+  if (KO) return `${cityName}의 ${noun[1]} 중 ${a.text}: ${lbl || key}${natShare != null && oneIn(natShare) ? ` (전국: ${oneIn(natShare).text})` : ""}`;
   const ph = PHRASE[rowId]?.[key] || ["is in this group", "are in this group"];
   const us = oneIn(natShare);
   const lead = a.text.charAt(0).toUpperCase() + a.text.slice(1);
-  return `${lead} ${noun[1]} in ${cityName} ${a.plural ? ph[1] : ph[0]}${us ? ` (KR: ${us.text})` : ""}`;
+  return `${lead} ${noun[1]} in ${cityName} ${a.plural ? ph[1] : ph[0]}${us ? ` (${tr("KR")}: ${us.text})` : ""}`;
 }
 
 function rowModel(rowDef, row, nat, groups, figuresN) {
@@ -121,11 +124,11 @@ function specMap(city) {
 /** The Citizens rows. data = citizens.json (or null / undefined while loading). */
 export function citizensHtml(m, data) {
   const c = m.city;
-  if (data === undefined) return `<p class="muted cv-note">Loading the citizen mix…</p>`;
-  if (!data || !data.cities) return `<p class="muted cv-note">The citizen mix is not available.</p>`;
+  if (data === undefined) return `<p class="muted cv-note">${tr("Loading the citizen mix…")}</p>`;
+  if (!data || !data.cities) return `<p class="muted cv-note">${tr("The citizen mix is not available.")}</p>`;
   const row0 = data.cities[c.id];
   if (!row0) {
-    return `<p class="muted cv-note">There are no citizen figures for ${esc(c.name)}.</p>`;
+    return `<p class="muted cv-note">${tr("There are no citizen figures for {name}.", { name: esc(c.name) })}</p>`;
   }
   const nat = data.national || {};
   const groups = data.groups || {};
@@ -136,23 +139,23 @@ export function citizensHtml(m, data) {
   const med = row0.age?.median, usMed = nat.age?.median;
   const ba = row0.education?.bachelors_plus, usBa = nat.education?.bachelors_plus;
   const solo = row0.households?.one_person, usSolo = nat.households?.one_person;
-  const chip = (v, us, fmt, lbl, tip) => (v == null ? "" : `<div class="cv-cz-chip" title="${esc(tip)}"><b>${fmt(v)}</b><span>${esc(lbl)}</span>${us != null ? `<small>KR ${fmt(us)}</small>` : ""}</div>`);
+  const chip = (v, us, fmt, lbl, tip) => (v == null ? "" : `<div class="cv-cz-chip" title="${esc(tip)}"><b>${fmt(v)}</b><span>${esc(lbl)}</span>${us != null ? `<small>${tr("KR")} ${fmt(us)}</small>` : ""}</div>`);
   const top = (row0.specialists || []).find((s) => s.ratio >= (data.rule?.specialist_high ?? 1.5));
   const topRow = ROWS.find((r) => r.id === top?.row);
   const great = top && topRow ? `<div class="cv-great" style="--fc:${esc(CATEGORY_COLOR[top.row]?.[top.key] || "#c9a45c")}">
       <span class="cv-great-fig" data-great="${esc(top.row)}|${esc(top.key)}" aria-hidden="true"></span>
-      <div><small>Standout citizens</small><b>${esc(label[top.row]?.[top.key] || top.key)}</b>
-      <span>${pct(top.share, 1)} of ${esc(topRow.noun[1])} here, ${pct(top.national, 1)} nationally: ${top.ratio.toFixed(1)}× the national share.</span></div></div>` : "";
+      <div><small>${tr("Standout citizens")}</small><b>${esc(label[top.row]?.[top.key] || top.key)}</b>
+      <span>${tr("{pct} of {noun} here, {nat} nationally: {x}× the national share.", { pct: pct(top.share, 1), noun: esc(topRow.noun[1]), nat: pct(top.national, 1), x: top.ratio.toFixed(1) })}</span></div></div>` : "";
 
   const rows = ROWS.map((rd) => {
     const row = row0[rd.id];
     const head = `<div class="cv-cz-h"><b>${esc(rd.title)}</b><span>${esc(rd.sub)}</span></div>`;
     if (!row) {
       return `<div class="cv-cz-row missing" data-row="${rd.id}">${head}
-        <p class="muted cv-note">No figure for ${esc(c.name)} in this table, so this row is left out.</p></div>`;
+        <p class="muted cv-note">${tr("No figure for {name} in this table, so this row is left out.", { name: esc(c.name) })}</p></div>`;
     }
     const { keys, n, figs, natFigs } = rowModel(rd, row, nat[rd.id], groups, data.figures || {});
-    if (!figs) return `<div class="cv-cz-row missing" data-row="${rd.id}">${head}<p class="muted cv-note">No counts for this row.</p></div>`;
+    if (!figs) return `<div class="cv-cz-row missing" data-row="${rd.id}">${head}<p class="muted cv-note">${tr("No counts for this row.")}</p></div>`;
     const per = row.total / n;
     const cells = [];
     for (const k of keys) {
@@ -168,18 +171,18 @@ export function citizensHtml(m, data) {
     const legend = keys.map((k) => {
       const sh = row.shares?.[k], us = nat[rd.id]?.shares?.[k];
       const sp = specs.get(`${rd.id}|${k}`);
-      const chev = sp ? `<em class="${sp.ratio >= 1 ? "up" : "down"}" title="${sp.ratio.toFixed(1)}× the national share">${sp.ratio >= 1 ? "▲" : "▼"}</em>` : "";
-      return `<span class="cv-cz-k${figs[k] ? "" : " zero"}" data-k="${esc(k)}" title="${esc(label[rd.id]?.[k] || k)}: ${sh != null ? pct(sh, 1) : "–"}${us != null ? ` (KR ${pct(us, 1)})` : ""}${figs[k] ? "" : ". Rounds to no figure."}"><i style="background:${esc(CATEGORY_COLOR[rd.id]?.[k] || "#888")}"></i>${esc(SHORT[rd.id]?.[k] || k)} <small>${sh != null ? pct(sh, 0) : "–"}</small>${chev}</span>`;
+      const chev = sp ? `<em class="${sp.ratio >= 1 ? "up" : "down"}" title="${tr("{x}× the national share", { x: sp.ratio.toFixed(1) })}">${sp.ratio >= 1 ? "▲" : "▼"}</em>` : "";
+      return `<span class="cv-cz-k${figs[k] ? "" : " zero"}" data-k="${esc(k)}" title="${esc(label[rd.id]?.[k] || k)}: ${sh != null ? pct(sh, 1) : "–"}${us != null ? ` (${tr("KR")} ${pct(us, 1)})` : ""}${figs[k] ? "" : `. ${tr("Rounds to no figure.")}`}"><i style="background:${esc(CATEGORY_COLOR[rd.id]?.[k] || "#888")}"></i>${esc(tr(SHORT[rd.id]?.[k] || k))} <small>${sh != null ? pct(sh, 0) : "–"}</small>${chev}</span>`;
     }).join("");
     // National comparison bar (shares), aligned with the figures' order.
-    const usBar = nat[rd.id]?.shares ? `<div class="cv-cz-us" title="National mix, same order"><span>KR</span><div>${keys.map((k) => {
+    const usBar = nat[rd.id]?.shares ? `<div class="cv-cz-us" title="${tr("National mix, same order")}"><span>${tr("KR")}</span><div>${keys.map((k) => {
       const s = nat[rd.id].shares[k] || 0;
-      return s > 0 ? `<i style="flex:${s};background:${esc(CATEGORY_COLOR[rd.id]?.[k] || "#888")}" title="${esc(SHORT[rd.id]?.[k] || k)}: ${pct(s, 1)} nationally"></i>` : "";
+      return s > 0 ? `<i style="flex:${s};background:${esc(CATEGORY_COLOR[rd.id]?.[k] || "#888")}" title="${esc(tr(SHORT[rd.id]?.[k] || k))}: ${tr("{pct} nationally", { pct: pct(s, 1) })}"></i>` : "";
     }).join("")}</div></div>` : "";
-    const cap = `Each figure ≈ ${compact(per)} ${rd.noun[1]} · ${compact(row.total)} in all${rd.n && !row.figures ? " · rounded here" : ""}${row.withheld ? ` · ${row.withheld} small cell${row.withheld === 1 ? "" : "s"} withheld` : ""}`;
-    const extra = rd.id === "age" && med != null ? ` · median age ${med.toFixed(1)}${usMed != null ? ` (KR ${usMed.toFixed(1)})` : ""}` : "";
+    const cap = `${tr("Each figure ≈ {n} {noun}", { n: compact(per), noun: rd.noun[1] })} · ${tr("{n} in all", { n: compact(row.total) })}${rd.n && !row.figures ? ` · ${tr("rounded here")}` : ""}${row.withheld ? ` · ${plural(row.withheld, "{n} small cell withheld", "{n} small cells withheld")}` : ""}`;
+    const extra = rd.id === "age" && med != null ? ` · ${tr("median age")} ${med.toFixed(1)}${usMed != null ? ` (${tr("KR")} ${usMed.toFixed(1)})` : ""}` : "";
     return `<div class="cv-cz-row" data-row="${rd.id}" style="--n:${n}">${head}
-      <div class="cv-figs" role="group" aria-label="${esc(rd.title)}: ${keys.filter((k) => figs[k]).map((k) => `${figs[k]} of ${n} ${SHORT[rd.id]?.[k] || k}`).join(", ")}">${cells.join("")}</div>
+      <div class="cv-figs" role="group" aria-label="${esc(rd.title)}: ${keys.filter((k) => figs[k]).map((k) => tr("{a} of {n} {what}", { a: figs[k], n, what: tr(SHORT[rd.id]?.[k] || k) })).join(", ")}">${cells.join("")}</div>
       ${usBar}
       <div class="cv-cz-out" aria-live="polite" data-default="${esc(cap + extra)}">${esc(cap + extra)}</div>
       <div class="cv-cz-legend">${legend}</div>
@@ -188,13 +191,13 @@ export function citizensHtml(m, data) {
 
   return `
     <div class="cv-cz-top">
-      ${chip(med, usMed, (v) => v.toFixed(1), "median age", "Median age of registered residents (November 2026)")}
-      ${chip(ba, usBa, (v) => pct(v, 0), "have a degree", "Korean adults 25+ with a university degree or higher (2025 census)")}
-      ${chip(solo, usSolo, (v) => pct(v, 0), "live alone", "One-person households, share of all households (2025 census)")}
+      ${chip(med, usMed, (v) => v.toFixed(1), tr("median age"), tr("Median age of registered residents (November 2026)"))}
+      ${chip(ba, usBa, (v) => pct(v, 0), tr("have a degree"), tr("Korean adults 25+ with a university degree or higher (2025 census)"))}
+      ${chip(solo, usSolo, (v) => pct(v, 0), tr("live alone"), tr("One-person households, share of all households (2025 census)"))}
     </div>
     ${great}
     <div class="cv-cz">${rows}</div>
-    <p class="cv-note">KOSIS: occupations from the Regional Employment Survey (a sample survey, ${esc(data.vintage?.split(";")[0]?.replace("Regional Employment Survey ", "") || "")}); ages from resident registration (November 2026); commuting, education and households from the ${esc(String(data.year || 2025))} census. Figures are rounded (largest remainder) so each row adds up; hover or tap a figure for its share. ▲▼ = at least 1.5× or at most 0.67× the national share. Commute counts commuters, not all residents; withheld census cells (small counts) count as 0.</p>`;
+    <p class="cv-note">${tr("KOSIS: occupations from the Regional Employment Survey (a sample survey, {period}); ages from resident registration (November 2026); commuting, education and households from the {year} census. Figures are rounded (largest remainder) so each row adds up; hover or tap a figure for its share. ▲▼ = at least 1.5× or at most 0.67× the national share. Commute counts commuters, not all residents; withheld census cells (small counts) count as 0.", { period: esc(data.vintage?.split(";")[0]?.replace("Regional Employment Survey ", "").replace("지역별고용조사 ", "") || ""), year: esc(String(data.year || 2025)) })}</p>`;
 }
 
 /** Paint the figure canvases and wire the read-outs. */
@@ -245,7 +248,8 @@ export function mountCitizens(host, m, data) {
         return;
       }
       const sh = row.shares?.[k], us = nat[rid]?.shares?.[k];
-      out.innerHTML = `${esc(sentence(rid, k, sh, us, m.city.name, rd.noun))}<small>${sh != null ? pct(sh, 1) : "–"} here${us != null ? ` · ${pct(us, 1)} nationally` : ""}${row.counts?.[k] != null ? ` · ≈${compact(row.counts[k])} people` : ""}</small>`;
+      const lbl = (data.groups?.[rid] || []).find((g) => g.key === k)?.label;
+      out.innerHTML = `${esc(sentence(rid, k, sh, us, m.city.name, rd.noun, lbl))}<small>${tr("{pct} here", { pct: sh != null ? pct(sh, 1) : "–" })}${us != null ? ` · ${tr("{pct} nationally", { pct: pct(us, 1) })}` : ""}${row.counts?.[k] != null ? ` · ${tr("≈{n} people", { n: compact(row.counts[k]) })}` : ""}</small>`;
       out.classList.add("on");
     };
     let pinned = null;

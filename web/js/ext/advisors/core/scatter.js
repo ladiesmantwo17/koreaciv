@@ -12,6 +12,7 @@
 //   height = 300, ariaLabel
 //   onHover(point|null), onClick(point), onBrush(Set<key>|null)
 import { esc, fin, clamp, scale, ticks, logTicks, pad, extent, sizeCanvas, onWidth } from "./util.js";
+import { t as tr } from "../../../i18n.js";
 
 const M = { l: 52, r: 12, t: 10, b: 38 };
 
@@ -55,8 +56,8 @@ export function createScatter(host, opts) {
       r: o.size ? rmin + (rmax - rmin) * Math.sqrt(clamp((fin(p.s) ? p.s : 0) / smax, 0, 1)) : o.radius || 3,
     })).sort((a, b) => b.r - a.r);
     root._count = valid.length;
-    cv.setAttribute("aria-label", o.ariaLabel || `Scatter plot of ${valid.length} points: ${o.y?.label || "y"} against ${o.x?.label || "x"}`);
-    hint.textContent = o.brush === false ? "" : `${valid.length.toLocaleString("en-US")} points · drag to select`;
+    cv.setAttribute("aria-label", o.ariaLabel || tr("Scatter plot of {n} points: {y} against {x}", { n: valid.length, y: o.y?.label || "y", x: o.x?.label || "x" }));
+    hint.textContent = o.brush === false ? "" : tr("{n} points · drag to select", { n: valid.length.toLocaleString("en-US") });
     draw();
   }
 
@@ -71,7 +72,7 @@ export function createScatter(host, opts) {
     // frame
     c.fillStyle = "rgba(0,0,0,.22)";
     c.fillRect(M.l, M.t, W - M.l - M.r, H - M.t - M.b);
-    c.font = "10px -apple-system, 'Segoe UI', system-ui, sans-serif";
+    c.font = "10px -apple-system, 'Segoe UI', system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif";
     c.textBaseline = "middle";
     c.strokeStyle = "rgba(201,164,92,.13)";
     c.fillStyle = "rgba(232,220,192,.62)";
@@ -93,7 +94,7 @@ export function createScatter(host, opts) {
     }
     // axis titles
     c.fillStyle = "rgba(236,208,142,.9)";
-    c.font = "11px 'Palatino Linotype', Palatino, Georgia, serif";
+    c.font = "11px 'Palatino Linotype', Palatino, Georgia, 'Nanum Myeongjo', AppleMyungjo, Batang, serif";
     c.textAlign = "center";
     c.fillText(`${o.x?.label || ""}${sx.log ? " (log)" : ""}`, (M.l + W - M.r) / 2, H - 9);
     c.save();
@@ -109,7 +110,7 @@ export function createScatter(host, opts) {
     c.setLineDash([4, 4]);
     c.strokeStyle = "rgba(236,208,142,.45)";
     c.fillStyle = "rgba(236,208,142,.75)";
-    c.font = "10px -apple-system, system-ui, sans-serif";
+    c.font = "10px -apple-system, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif";
     for (const rl of o.refLines || []) {
       const [x0, x1] = sx.domain;
       const N = 24;
@@ -197,7 +198,7 @@ export function createScatter(host, opts) {
   // Point labels, in priority order (o.labels), placed greedily: each tries right, left, above and below its dot
   // and is skipped when every spot overlaps a label already placed, a labelled dot, or the plot's edge.
   function drawLabels(c) {
-    c.font = "600 10px -apple-system, system-ui, sans-serif";
+    c.font = "600 10px -apple-system, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif";
     c.textAlign = "left";
     c.textBaseline = "middle";
     const byKey = new Map(pts.map((q) => [q.p.key, q]));

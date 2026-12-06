@@ -1,0 +1,90 @@
+{
+ "_about": "Data-file text translated on the Korean site when the file loads (web/js/i18n.js localizeData). A path walks the JSON: a.b is a key, [] every list item, * every value of an object. A path ending in ~ is matched against the {placeholder} patterns of ko.json too (texts with numbers or names in them). tests/test_i18n.py checks every text these paths reach has a Korean entry. A path starting with ! is only checked, not translated on load: code compares that text in English, so it is translated where it is shown.",
+ "nation": [
+  "vintage",
+  "gdp_vintage",
+  "industries.*",
+  "gdp_industries.*",
+  "yields[].label",
+  "yields[].description"
+ ],
+ "lenses": [
+  "vintage",
+  "groups[].name",
+  "lenses[].name",
+  "lenses[].description",
+  "lenses[].note",
+  "lenses[].categories[].name",
+  "!lenses[].unit"
+ ],
+ "world": [
+  "tables.water[].name",
+  "tables.water[].rule",
+  "tables.relief[].name",
+  "tables.relief[].rule",
+  "tables.cover[].name",
+  "tables.cover[].rule",
+  "tables.notes.*"
+ ],
+ "states": [
+  "[].energy.note"
+ ],
+ "counties": [
+  "vintage",
+  "fields[].label",
+  "fields[].description",
+  "fields[].unit"
+ ],
+ "citizens": [
+  "vintage",
+  "rows.*",
+  "rule.text",
+  "groups.*[].label"
+ ],
+ "districts": [
+  "vintage",
+  "rule.text",
+  "rule.county_note",
+  "catalog[].name",
+  "catalog[].description",
+  "catalog[].caveat",
+  "catalog[].badge.label",
+  "catalog[].badge.labels.*",
+  "catalog[].sub.*",
+  "industries.*.title",
+  "cities.*.badge.label",
+  "cities.*.badge.text~"
+ ],
+ "infrastructure": [
+  "vintage.*",
+  "rules.*",
+  "hubs.*",
+  "rail_tiers[].name",
+  "road_classes[].name"
+ ],
+ "resources": [
+  "vintage.capacity",
+  "summary.note",
+  "types[].name",
+  "types[].description",
+  "items[].detail~",
+  "unplaced[]~"
+ ],
+ "wonders": [
+  "vintage.*",
+  "rules[].text",
+  "wonders[].metrics.unit_type"
+ ],
+ "disasters": [
+  "vintage",
+  "rule",
+  "unit"
+ ],
+ "sources": [
+  "[].title",
+  "[].description",
+  "[].used_for[]",
+  "[].vintage",
+  "[].publisher"
+ ]
+}

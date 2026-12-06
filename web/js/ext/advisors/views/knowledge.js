@@ -7,6 +7,7 @@ import { createScatter } from "../core/scatter.js";
 import { section, tiles, segmented, mapPicker, frameBtn, sourcesHtml, topBy } from "../core/view.js";
 import { rowsHighlight } from "../core/data.js";
 import { scienceLens } from "../core/lenses.js";
+import { t as tr } from "../../../i18n.js";
 
 const METRO_MIN = 100000;
 
@@ -29,9 +30,9 @@ export function mount(ctx) {
   };
 
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: "Science workers", value: count3(usSci), sub: `${pct(usShare)} of establishment jobs`, color: sci?.color },
-    { label: "Degree holders", value: pct(wavg("bachelors")), sub: "Koreans 25+, 4-year degree or more" },
-    { label: "Graduates", value: count3(counties ? counties.rows.reduce((a, r) => a + (r.v.graduates || 0), 0) : null), sub: "2025 census" },
+    { label: tr("Science workers"), value: count3(usSci), sub: tr("{pct} of establishment jobs", { pct: pct(usShare) }), color: sci?.color },
+    { label: tr("Degree holders"), value: pct(wavg("bachelors")), sub: tr("Koreans 25+, 4-year degree or more") },
+    { label: tr("Graduates"), value: count3(counties ? counties.rows.reduce((a, r) => a + (r.v.graduates || 0), 0) : null), sub: tr("2025 census") },
   ]));
 
   // --- the map: degrees by default (the scatter's x axis), or the Science yield's share by city -----------------
@@ -41,21 +42,21 @@ export function mount(ctx) {
   const picker = mapPicker(ctx, mapRow, {
     value: counties ? "bachelors" : "science",
     options: [
-      ...(counties ? [{ value: "bachelors", label: "Degrees", lens: () => "bachelors" }] : []),
-      { value: "science", label: "Science jobs", lens: () => scienceLens(data) },
-      { value: "terrain", label: "Terrain", lens: () => null },
+      ...(counties ? [{ value: "bachelors", label: tr("Degrees"), lens: () => "bachelors" }] : []),
+      { value: "science", label: tr("Science jobs"), lens: () => scienceLens(data) },
+      { value: "terrain", label: tr("Terrain"), lens: () => null },
     ],
   });
 
   // --- science yield --------------------------------------------------------------------------------------------
-  const sBody = section(el, { title: "The Science yield", note: `${esc(sci?.description || "Workers in professional, scientific & technical services and information.")} Cities of ${count3(METRO_MIN)}+ people for the share ranking.` });
+  const sBody = section(el, { title: tr("The Science yield"), note: `${esc(sci?.description || tr("Workers in professional, scientific & technical services and information."))} ${tr("Cities of {n}+ people for the share ranking.", { n: count3(METRO_MIN) })}` });
   const sHost = document.createElement("div");
   let mode = "share";
-  segmented(sBody, { label: "Rank by", value: mode, options: [{ value: "share", label: "Share of jobs" }, { value: "abs", label: "Most workers" }], onChange: (v) => { mode = v; drawSci(); } });
+  segmented(sBody, { label: tr("Rank by"), value: mode, options: [{ value: "share", label: tr("Share of jobs") }, { value: "abs", label: tr("Most workers") }], onChange: (v) => { mode = v; drawSci(); } });
   const sMap = document.createElement("button");
   sMap.type = "button";
   sMap.className = "adv-mini";
-  sMap.textContent = "Colour the map by science jobs";
+  sMap.textContent = tr("Colour the map by science jobs");
   sMap.addEventListener("click", () => picker.set("science"));
   sBody.querySelector(".adv-seg")?.after(sMap);
   sBody.appendChild(sHost);
@@ -64,7 +65,7 @@ export function mount(ctx) {
     sHost.innerHTML = "";
     const list = mode === "abs" ? topBy(metros.rows, (r) => r.v.y_science, { n: 12 }) : topBy(metros.rows, share, { n: 12, min: METRO_MIN });
     barList(sHost, {
-      rank: true, ariaLabel: "Science leaders",
+      rank: true, ariaLabel: tr("Science leaders"),
       rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: mode === "abs" ? pct(share(x.r)) : `×${(share(x.r) / usShare).toFixed(2)} national`, value: x.v, text: mode === "abs" ? count3(x.v) : pct(x.v), color: sci?.color, row: x.r })),
       onHover: (r) => link.hover(r ? rowsHighlight(metros, [r.row]) : null),
       onClick: (r) => metros.focus(r.row),
@@ -73,36 +74,36 @@ export function mount(ctx) {
   drawSci();
 
   if (!counties) {
-    el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">counties.json is not built, so the si-gun-gu charts are missing.</p>`);
+    el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">${tr("counties.json is not built, so the si-gun-gu charts are missing.")}</p>`);
     el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_establishments", "kosis_labour"], []));
     return {};
   }
 
   // --- degrees vs income ----------------------------------------------------------------------------------------
-  const dBody = section(el, { title: "Degrees and wages", note: "Share of Koreans 25+ with a 4-year degree or more against the average wage of earners living there; colour = median age. Drag to select; hover the map to find a place." });
+  const dBody = section(el, { title: tr("Degrees and wages"), note: tr("Share of Koreans 25+ with a 4-year degree or more against the average wage of earners living there; colour = median age. Drag to select; hover the map to find a place.") });
   const dCtl = document.createElement("div");
   dCtl.className = "adv-row";
   dBody.appendChild(dCtl);
   let level = "counties";
-  segmented(dCtl, { label: "Places", value: level, options: [{ value: "counties", label: "Si-gun-gu" }, { value: "metros", label: "Cities" }], onChange: (v) => { level = v; drawDeg(); } });
+  segmented(dCtl, { label: tr("Places"), value: level, options: [{ value: "counties", label: tr("Si-gun-gu") }, { value: "metros", label: tr("Cities") }], onChange: (v) => { level = v; drawDeg(); } });
   const lv = () => data.levels[level];
   const ageDom = robustDomain(counties.rows.map((r) => r.v.age), 0.02) || [40, 60];
   const ageColor = colorScale({ type: "seq", domain: ageDom, ramp: RAMPS.seq });
   const scatter = createScatter(dBody, {
     height: 300, points: [],
-    x: { label: "Degree holders (25+)", fmt: (v) => fmtShort("pct", v) },
-    y: { label: "Average wage", fmt: money },
-    size: { label: "Population", fmt: count3, max: 14, min: 1.4 },
-    color: (c) => ageColor(c), colorLabel: "Median age", colorFmt: (v) => (+v).toFixed(1),
+    x: { label: tr("Degree holders (25+)"), fmt: (v) => fmtShort("pct", v) },
+    y: { label: tr("Average wage"), fmt: money },
+    size: { label: tr("Population"), fmt: count3, max: 14, min: 1.4 },
+    color: (c) => ageColor(c), colorLabel: tr("Median age"), colorFmt: (v) => (+v).toFixed(1),
     onHover: (p) => link.hover(p ? rowsHighlight(lv(), [p.row]) : null),
     onClick: (p) => lv().focus(p.row),
     onBrush: (set) => {
       const sel = set ? lv().rows.filter((r) => set.has(r.key)) : [];
       link.base(sel.length ? rowsHighlight(lv(), sel, { dim: true }) : null, { frame: sel.length > 1 });
-      selInfo.innerHTML = sel.length ? `<b>${int(sel.length)}</b> selected · ${count3(sel.reduce((a, r) => a + (r.v.population || 0), 0))} people ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>` : "";
+      selInfo.innerHTML = sel.length ? `${tr("{n} selected", { n: `<b>${int(sel.length)}</b>` })} · ${tr("{n} people", { n: count3(sel.reduce((a, r) => a + (r.v.population || 0), 0)) })} ${frameBtn()}<button type="button" class="adv-mini" data-clear>${tr("Clear")}</button>` : "";
     },
   });
-  dBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.seq, domain: ageDom, fmt: (v) => (+v).toFixed(0), label: "Median age" }));
+  dBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.seq, domain: ageDom, fmt: (v) => (+v).toFixed(0), label: tr("Median age") }));
   const selInfo = document.createElement("div");
   selInfo.className = "adv-brushinfo";
   dBody.appendChild(selInfo);
@@ -119,23 +120,23 @@ export function mount(ctx) {
   drawDeg();
 
   // --- degrees by si-gun-gu ----------------------------------------------------------------------------------
-  const bBody = section(el, { title: "Where the graduates live", note: "Si-gun-gu by the share of Koreans aged 25+ with a 4-year university degree or more (2025 census). Hover a bar to outline those si-gun-gu." });
+  const bBody = section(el, { title: tr("Where the graduates live"), note: tr("Si-gun-gu by the share of Koreans aged 25+ with a 4-year university degree or more (2025 census). Hover a bar to outline those si-gun-gu.") });
   const bHost = document.createElement("div");
   bBody.appendChild(bHost);
   const bbHist = histogram(bHost, {
     values: counties.rows.map((r) => ({ key: r.key, v: r.v.bachelors, w: r.v.population })), bins: 30, domain: [0.1, 0.75], height: 120,
-    fmt: (v) => fmtShort("pct", v), unitLabel: "si-gun-gu", label: "Histogram of si-gun-gu degree shares",
+    fmt: (v) => fmtShort("pct", v), unitLabel: "si-gun-gu", label: tr("Histogram of si-gun-gu degree shares"),
     colorOf: (_, t) => colorScale({ type: "seq", domain: [0, 1], ramp: RAMPS.seq })(t),
     onHover: (bin) => link.hover(bin ? rowsHighlight(counties, bin.keys.map((k) => counties.byKey.get(k)), { dim: true }) : null),
   });
   createTable(bBody, {
-    caption: "Si-gun-gu degrees", rank: true, maxHeight: 240, search: "Search si-gun-gu",
+    caption: tr("Si-gun-gu degrees"), rank: true, maxHeight: 240, search: tr("Search si-gun-gu"),
     rows: counties.rows.filter((r) => fin(r.v.bachelors)),
     columns: [
-      { key: "name", label: "Si-gun-gu", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
-      { key: "population", label: "People", value: (r) => r.v.population, text: (r) => count3(r.v.population) },
-      { key: "bachelors", label: "Degrees", value: (r) => r.v.bachelors, text: (r) => pct(r.v.bachelors), bar: { max: 0.8, color: "rgba(74,134,214,.4)" } },
-      { key: "age", label: "Median age", value: (r) => r.v.age, text: (r) => (fin(r.v.age) ? r.v.age.toFixed(1) : "–") },
+      { key: "name", label: tr("Si-gun-gu"), align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
+      { key: "population", label: tr("People"), value: (r) => r.v.population, text: (r) => count3(r.v.population) },
+      { key: "bachelors", label: tr("Degrees"), value: (r) => r.v.bachelors, text: (r) => pct(r.v.bachelors), bar: { max: 0.8, color: "rgba(74,134,214,.4)" } },
+      { key: "age", label: tr("Median age"), value: (r) => r.v.age, text: (r) => (fin(r.v.age) ? r.v.age.toFixed(1) : "–") },
     ],
     sort: { key: "bachelors", dir: "desc" },
     onHover: (r) => link.hover(r ? rowsHighlight(counties, [r]) : null),
@@ -143,11 +144,11 @@ export function mount(ctx) {
   });
 
   el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_establishments", "kosis_labour", "kosis_census", "kosis_wages"], [
-    "Science workers are establishment jobs counted where people work, as a share of all establishment jobs there (Establishment Labor Survey); farm workers, counted where they live, are left out of the base.",
-    "Degrees count Korean nationals only (2025 census) and leave out 2- and 3-year college graduates.",
-    "The Science jobs map colours cities only (grey hexes are outside them).",
-    "City values in the scatter are population-weighted roll-ups of their si-gun-gu (approximate).",
-    ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} of the smallest gu are smaller than one hex, so selecting them outlines nothing on the map.`] : []),
+    tr("Science workers are establishment jobs counted where people work, as a share of all establishment jobs there (Establishment Labor Survey); farm workers, counted where they live, are left out of the base."),
+    tr("Degrees count Korean nationals only (2025 census) and leave out 2- and 3-year college graduates."),
+    tr("The Science jobs map colours cities only (grey hexes are outside them)."),
+    tr("City values in the scatter are population-weighted roll-ups of their si-gun-gu (approximate)."),
+    ...(data.countiesOffMap ? [tr("{n} of the smallest gu are smaller than one hex, so selecting them outlines nothing on the map.", { n: int(data.countiesOffMap) })] : []),
   ]));
 
   return {

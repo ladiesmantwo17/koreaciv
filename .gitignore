@@ -8,7 +8,7 @@ __pycache__/
 .claude/
 out/
 dist/
-koreaciv.zip
+koreaciv*.zip
 
 # local secrets (KOSIS_API_KEY)
 .env

@@ -6,13 +6,14 @@ import { barList } from "../core/charts.js";
 import { section, tiles, segmented, sourcesHtml } from "../core/view.js";
 import { rowsHighlight } from "../core/data.js";
 import { focusPoint } from "../core/frame.js";
+import { KO, t as tr } from "../../../i18n.js";
 
 const KIND = {
-  natural: { label: "Nature", color: "#6aa84f" },
-  landmark: { label: "Heritage", color: "#e0b54c" },
+  natural: { label: tr("Nature"), color: "#6aa84f" },
+  landmark: { label: tr("Heritage"), color: "#e0b54c" },
 };
-const RULE_TITLE = { national_park: "National parks", world_heritage: "UNESCO World Heritage" };
-const won = (v) => (fin(v) ? `₩${count3(v)}` : "–");
+const RULE_TITLE = { national_park: tr("National parks"), world_heritage: tr("UNESCO World Heritage") };
+const won = (v) => (fin(v) ? (KO ? `${count3(v)}원` : `₩${count3(v)}`) : "–");
 
 export async function mount(ctx) {
   const { app, data, el, link } = ctx;
@@ -27,9 +28,9 @@ export async function mount(ctx) {
   el.appendChild(tileEl);
   const drawTiles = (dis) => {
     tileEl.innerHTML = tiles([
-      { label: "Wonders", value: int(wonders.length), sub: `${byRule("national_park")} national parks · ${byRule("world_heritage")} World Heritage sites` },
-      { label: "Park visits", value: count3(wd?.national?.park_visits), sub: `all national parks, ${wd?.national?.park_visits_year || ""}` },
-      { label: "Disaster damage", value: won(dis?.national?.total), sub: dis ? `${dis.years.join("–")}, current won` : "loading…" },
+      { label: tr("Wonders"), value: int(wonders.length), sub: tr("{parks} national parks · {sites} World Heritage sites", { parks: byRule("national_park"), sites: byRule("world_heritage") }) },
+      { label: tr("Park visits"), value: count3(wd?.national?.park_visits), sub: tr("all national parks, {year}", { year: wd?.national?.park_visits_year || "" }) },
+      { label: tr("Disaster damage"), value: won(dis?.national?.total), sub: dis ? tr("{years}, current won", { years: dis.years.join("–") }) : tr("loading…") },
     ]);
   };
   drawTiles(null);
@@ -43,11 +44,11 @@ export async function mount(ctx) {
     onClick: (b) => flyTo(b.it),
   });
   if (wonders.length) {
-    const wBody = section(el, { title: "Wonders", kicker: "Each chosen by a published rule", note: "Hover a wonder to find it on the map; click to fly there. National parks are ranked by visitors, World Heritage sites listed in order of inscription." });
+    const wBody = section(el, { title: tr("Wonders"), kicker: tr("Each chosen by a published rule"), note: tr("Hover a wonder to find it on the map; click to fly there. National parks are ranked by visitors, World Heritage sites listed in order of inscription.") });
     let kind = "all";
     segmented(wBody, {
-      label: "Kind", value: kind,
-      options: [{ value: "all", label: "All" }, ...Object.entries(KIND).filter(([k]) => wonders.some((w) => w.kind === k)).map(([k, v]) => ({ value: k, label: v.label }))],
+      label: tr("Kind"), value: kind,
+      options: [{ value: "all", label: tr("All") }, ...Object.entries(KIND).filter(([k]) => wonders.some((w) => w.kind === k)).map(([k, v]) => ({ value: k, label: v.label }))],
       onChange: (v) => { kind = v; drawWonders(); },
     });
     const wHost = mk("div");
@@ -78,25 +79,25 @@ export async function mount(ctx) {
     }
     drawWonders();
     const missing = Object.values(wd.unplaced || {}).flat();
-    wBody.insertAdjacentHTML("beforeend", `<p class="adv-note">Map markers: <i class="dot" style="background:${KIND.natural.color}"></i>nature · <i class="dot" style="background:${KIND.landmark.color}"></i>heritage.${missing.length ? ` Not located in Wikidata, so not mapped: ${esc(missing.join(", "))}.` : ""}</p>`);
-  } else el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">wonders.json is not built.</p>`);
+    wBody.insertAdjacentHTML("beforeend", `<p class="adv-note">${tr("Map markers:")} <i class="dot" style="background:${KIND.natural.color}"></i>${tr("nature")} · <i class="dot" style="background:${KIND.landmark.color}"></i>${tr("heritage")}.${missing.length ? ` ${tr("Not located in Wikidata, so not mapped: {list}.", { list: esc(missing.join(", ")) })}` : ""}</p>`);
+  } else el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">${tr("wonders.json is not built.")}</p>`);
   function flyTo(w) {
     if (w) focusPoint(app, w.x, w.y, Math.min(app.cam.maxScale, Math.max(app.cam.scale, (app.cam.fitScale || 1) * 3.2)));
   }
 
   // --- disasters ------------------------------------------------------------------------------------------------
-  const dBody = section(el, { title: "Natural disasters", kicker: "Damage by province" });
-  dBody.innerHTML = `<p class="adv-note">Loading…</p>`;
+  const dBody = section(el, { title: tr("Natural disasters"), kicker: tr("Damage by province") });
+  dBody.innerHTML = `<p class="adv-note">${tr("Loading…")}</p>`;
   disastersP.then((dis) => {
     if (!el.isConnected) return;
     drawTiles(dis);
-    if (!dis) { dBody.innerHTML = `<p class="adv-empty">disasters.json is not built.</p>`; return; }
+    if (!dis) { dBody.innerHTML = `<p class="adv-empty">${tr("disasters.json is not built.")}</p>`; return; }
     dBody.innerHTML = `<p class="adv-note adv-rule">${esc(dis.rule)}</p>`;
     let mode = "total";
     const years = Object.keys(dis.national.by_year);
     const host = mk("div");
     segmented(dBody, {
-      label: "Period", value: mode,
+      label: tr("Period"), value: mode,
       options: [{ value: "total", label: `${years[0]}–${years[years.length - 1]}` }, ...years.map((y) => ({ value: y, label: y }))],
       onChange: (v) => { mode = v; draw(); },
     });
@@ -107,22 +108,22 @@ export async function mount(ctx) {
       const val = (s) => (mode === "total" ? s.total : s.by_year[mode]);
       const list = Object.entries(dis.states).filter(([, s]) => fin(val(s))).sort((a, b) => val(b[1]) - val(a[1]));
       barList(host, {
-        rank: true, ariaLabel: "Disaster damage by province",
+        rank: true, ariaLabel: tr("Disaster damage by province"),
         rows: list.map(([a, s]) => ({ key: a, label: rowOf.get(a)?.name || a, value: val(s), text: won(val(s)), color: "#cf6a4a", row: rowOf.get(a) })),
         onHover: (r) => link.hover(r?.row ? rowsHighlight(states, [r.row]) : null),
         onClick: (r) => r.row && states.focus(r.row),
       });
       const nat = mode === "total" ? dis.national.total : dis.national.by_year[mode];
-      host.insertAdjacentHTML("beforeend", `<p class="adv-note">Nationwide: <b>${won(nat)}</b>. By year: ${years.map((y) => `${y} ${won(dis.national.by_year[y])}`).join(" · ")}.</p>`);
+      host.insertAdjacentHTML("beforeend", `<p class="adv-note">${tr("Nationwide:")} <b>${won(nat)}</b>. ${tr("By year:")} ${years.map((y) => `${y} ${won(dis.national.by_year[y])}`).join(" · ")}.</p>`);
     }
     draw();
   });
 
   el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_parks", "wikidata_places", "kosis_disasters"], [
-    "Park visitors are as the Korea National Park Service counts them (entrance counters and estimates); a park with several entrances may count one walker more than once.",
-    "World Heritage sites with many parts (royal tombs, seowon, Gaya tumuli, tidal flats) are shown at the single point Wikidata gives the whole property.",
-    "Disaster damage is property damage the Ministry of the Interior and Safety records, in current won (not adjusted for inflation). There is no open si-gun-gu series, so there is no disaster lens.",
-    "No universities: no open table ranks Korean universities by research spending.",
+    tr("Park visitors are as the Korea National Park Service counts them (entrance counters and estimates); a park with several entrances may count one walker more than once."),
+    tr("World Heritage sites with many parts (royal tombs, seowon, Gaya tumuli, tidal flats) are shown at the single point Wikidata gives the whole property."),
+    tr("Disaster damage is property damage the Ministry of the Interior and Safety records, in current won (not adjusted for inflation). There is no open si-gun-gu series, so there is no disaster lens."),
+    tr("No universities: no open table ranks Korean universities by research spending."),
   ]));
 
   return {
@@ -139,6 +140,6 @@ export async function mount(ctx) {
 
 function metricText(w) {
   const m = w.metrics || {};
-  if (w.rule === "national_park") return fin(m.visits) ? `${count3(m.visits)} visits` : "–";
-  return fin(m.inscribed) ? `inscribed ${m.inscribed}` : "World Heritage";
+  if (w.rule === "national_park") return fin(m.visits) ? tr("{n} visits", { n: count3(m.visits) }) : "–";
+  return fin(m.inscribed) ? tr("inscribed {year}", { year: m.inscribed }) : tr("World Heritage");
 }

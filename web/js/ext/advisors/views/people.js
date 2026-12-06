@@ -6,6 +6,7 @@ import { createScatter } from "../core/scatter.js";
 import { section, tiles, segmented, mapPicker, frameBtn, sourcesHtml, topBy } from "../core/view.js";
 import { rowsHighlight } from "../core/data.js";
 import { growthLens } from "../core/lenses.js";
+import { t as tr } from "../../../i18n.js";
 
 const METRO_MIN = 100000;
 
@@ -16,9 +17,9 @@ export function mount(ctx) {
   const yrs = n.growth_years || [];
 
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: "Residents", value: count3(n.population), sub: data.vintage },
-    { label: `Growth ${yrs.join("–")}`, value: signedPct(n.growth, 2), sub: "resident registration" },
-    { label: "Cities", value: int(metros.rows.length), sub: counties ? `${int(counties.rows.length)} si-gun-gu` : "" },
+    { label: tr("Residents"), value: count3(n.population), sub: data.vintage },
+    { label: `Growth ${yrs.join("–")}`, value: signedPct(n.growth, 2), sub: tr("resident registration") },
+    { label: tr("Cities"), value: int(metros.rows.length), sub: counties ? `${int(counties.rows.length)} si-gun-gu` : "" },
   ]));
 
   // --- the map: growth by default, so the map tells the same story as the first chart ---------------------------
@@ -26,21 +27,21 @@ export function mount(ctx) {
   const mapRow = document.createElement("div");
   mapRow.className = "adv-sec adv-mapsec";
   el.appendChild(mapRow);
-  const lensOpt = (value, label, id) => ({ value, label, lens: () => id });
+  const lensOpt = (value, label, id) => ({ value, label: tr(label), lens: () => id });
   const picker = mapPicker(ctx, mapRow, {
     value: "growth",
     options: [
-      { value: "growth", label: "Growth", lens: () => growthLens(data, gLevel) },
+      { value: "growth", label: tr("Growth"), lens: () => growthLens(data, gLevel) },
       ...(counties ? [lensOpt("density", "Density", "density"), lensOpt("age", "Age", "age"), lensOpt("ageing", "65+", "ageing"),
         lensOpt("extinction", "Extinction risk", "extinction"), lensOpt("tfr", "Fertility", "tfr"), lensOpt("foreign_born", "Foreign", "foreign_born")] : []),
-      { value: "terrain", label: "Terrain", lens: () => null },
+      { value: "terrain", label: tr("Terrain"), lens: () => null },
     ],
   });
 
   // --- growth ---------------------------------------------------------------------------------------------------
-  const gBody = section(el, { title: "Who is growing, who is shrinking", note: `Change in registered residents, December ${yrs.join(" to December ")}, on today's borders. Cities of ${count3(METRO_MIN)}+ people.` });
+  const gBody = section(el, { title: tr("Who is growing, who is shrinking"), note: tr("Change in registered residents, December {from} to December {to}, on today's borders. Cities of {n}+ people.", { from: yrs[0], to: yrs[yrs.length - 1], n: count3(METRO_MIN) }) });
   const gHost = document.createElement("div");
-  segmented(gBody, { label: "Areas", value: gLevel, options: [{ value: "metros", label: "Cities" }, { value: "states", label: "Provinces" }], onChange: (v) => { gLevel = v; drawGrowth(); if (picker.value === "growth") picker.refresh(); } });
+  segmented(gBody, { label: tr("Areas"), value: gLevel, options: [{ value: "metros", label: tr("Cities") }, { value: "states", label: tr("Provinces") }], onChange: (v) => { gLevel = v; drawGrowth(); if (picker.value === "growth") picker.refresh(); } });
   gBody.appendChild(gHost);
   function drawGrowth() {
     gHost.innerHTML = "";
@@ -55,30 +56,30 @@ export function mount(ctx) {
       onHover: (r) => link.hover(r ? rowsHighlight(lv, [r.row]) : null),
       onClick: (r) => lv.focus(r.row),
     };
-    gHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Fastest growing</h4>`);
-    barList(gHost, { ...opts, rows: mk(fast), ariaLabel: "Fastest growing" });
-    gHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${slow.every((x) => x.v < 0) ? "Shrinking" : "Slowest growing"}</h4>`);
-    barList(gHost, { ...opts, rows: mk(slow), ariaLabel: "Slowest growing" });
+    gHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${tr("Fastest growing")}</h4>`);
+    barList(gHost, { ...opts, rows: mk(fast), ariaLabel: tr("Fastest growing") });
+    gHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${slow.every((x) => x.v < 0) ? tr("Shrinking") : tr("Slowest growing")}</h4>`);
+    barList(gHost, { ...opts, rows: mk(slow), ariaLabel: tr("Slowest growing") });
   }
   drawGrowth();
 
   if (!counties) {
-    el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">counties.json is not built, so the si-gun-gu charts are missing.</p>`);
+    el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">${tr("counties.json is not built, so the si-gun-gu charts are missing.")}</p>`);
     el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_population"], []));
     return {};
   }
 
   // --- density --------------------------------------------------------------------------------------------------
-  const dBody = section(el, { title: "How crowded", note: "Si-gun-gu by residents per km² (log scale). Switch to <i>people</i> to weight each by its population: most Koreans live in the dense tail. Hover a bar to see those si-gun-gu; click to keep them outlined." });
+  const dBody = section(el, { title: tr("How crowded"), note: tr("Si-gun-gu by residents per km² (log scale). Switch to <i>people</i> to weight each by its population: most Koreans live in the dense tail. Hover a bar to see those si-gun-gu; click to keep them outlined.") });
   const dCtl = document.createElement("div");
   dCtl.className = "adv-row";
   dBody.appendChild(dCtl);
   let weighted = false, pinnedBin = null;
-  segmented(dCtl, { label: "Count", value: "counties", options: [{ value: "counties", label: "Si-gun-gu" }, { value: "people", label: "People" }], onChange: (v) => { weighted = v === "people"; drawHist(); } });
+  segmented(dCtl, { label: tr("Count"), value: "counties", options: [{ value: "counties", label: tr("Si-gun-gu") }, { value: "people", label: tr("People") }], onChange: (v) => { weighted = v === "people"; drawHist(); } });
   const dLens = document.createElement("button");
   dLens.type = "button";
   dLens.className = "adv-mini";
-  dLens.textContent = "Colour the map by density";
+  dLens.textContent = tr("Colour the map by density");
   dLens.addEventListener("click", () => picker.set("density"));
   dCtl.appendChild(dLens);
   const histHost = document.createElement("div");
@@ -97,15 +98,15 @@ export function mount(ctx) {
     hist = histogram(histHost, {
       values: vals, log: true, bins: 30, domain: dom, weighted, height: 130,
       fmt: (v) => fmtShort("float", v), unitLabel: "si-gun-gu", weightFmt: (w) => `${count3(w)} people`,
-      label: "Histogram of si-gun-gu population density",
+      label: tr("Histogram of si-gun-gu population density"),
       colorOf: (_, t) => colorScale({ type: "seq", domain: [0, 1], ramp: densRamp })(t),
-      markers: [{ v: usDensity, label: "National average" }],
+      markers: [{ v: usDensity, label: tr("National average") }],
       onHover: (bin) => link.hover(bin ? rowsHighlight(counties, bin.keys.map((k) => cByKey.get(k)), { dim: true }) : null),
       onClick: (bin) => {
         pinnedBin = pinnedBin === bin.i ? null : bin.i;
         const rows = pinnedBin != null ? bin.keys.map((k) => cByKey.get(k)) : [];
         link.base(rows.length ? rowsHighlight(counties, rows, { dim: true }) : null, { frame: rows.length > 1 });
-        binInfo.innerHTML = rows.length ? `<b>${int(rows.length)}</b> si-gun-gu of ${fmtShort("float", bin.x0)}–${fmtShort("float", bin.x1)} people/km² · ${count3(rows.reduce((a, r) => a + (r.v.population || 0), 0))} people ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>` : "";
+        binInfo.innerHTML = rows.length ? `${tr("{n} si-gun-gu of {from}–{to} people/km²", { n: `<b>${int(rows.length)}</b>`, from: fmtShort("float", bin.x0), to: fmtShort("float", bin.x1) })} · ${tr("{n} people", { n: count3(rows.reduce((a, r) => a + (r.v.population || 0), 0)) })} ${frameBtn()}<button type="button" class="adv-mini" data-clear>${tr("Clear")}</button>` : "";
       },
     });
   }
@@ -115,11 +116,11 @@ export function mount(ctx) {
   // --- regional extinction risk ---------------------------------------------------------------------------------
   const xRows = counties.rows.filter((r) => fin(r.v.extinction));
   const atRisk = xRows.filter((r) => r.v.extinction < 0.5), high = xRows.filter((r) => r.v.extinction < 0.2);
-  const xBody = section(el, { title: "Regional extinction risk", note: `Women aged 20–39 ÷ residents aged 65+. Below 0.5 a place is 'at risk' of not renewing its population, below 0.2 at 'high risk'. <b>${int(atRisk.length)}</b> of ${int(xRows.length)} si-gun-gu are at risk (${pct(atRisk.reduce((a, r) => a + (r.v.population || 0), 0) / n.population)} of residents), <b>${int(high.length)}</b> at high risk.` });
+  const xBody = section(el, { title: tr("Regional extinction risk"), note: tr("Women aged 20–39 ÷ residents aged 65+. Below 0.5 a place is 'at risk' of not renewing its population, below 0.2 at 'high risk'. {n} of {total} si-gun-gu are at risk ({pct} of residents), {high} at high risk.", { n: `<b>${int(atRisk.length)}</b>`, total: int(xRows.length), pct: pct(atRisk.reduce((a, r) => a + (r.v.population || 0), 0) / n.population), high: `<b>${int(high.length)}</b>` }) });
   const xCtl = document.createElement("div");
   xCtl.className = "adv-row";
   xBody.appendChild(xCtl);
-  xCtl.innerHTML = `<button type="button" class="adv-mini" data-map="extinction">Colour the map by extinction risk</button><button type="button" class="adv-mini" data-sel="high">Outline the high-risk si-gun-gu</button>`;
+  xCtl.innerHTML = `<button type="button" class="adv-mini" data-map="extinction">${tr("Colour the map by extinction risk")}</button><button type="button" class="adv-mini" data-sel="high">${tr("Outline the high-risk si-gun-gu")}</button>`;
   xCtl.addEventListener("click", (e) => {
     if (e.target.closest("[data-map]")) picker.set("extinction");
     if (e.target.closest("[data-sel]")) link.base(rowsHighlight(counties, high, { dim: true }), { frame: true });
@@ -127,17 +128,17 @@ export function mount(ctx) {
   const lowest = topBy(xRows, (r) => r.v.extinction, { n: 10, asc: true });
   barList(xBody, {
     rows: lowest.map((x) => ({ key: x.r.key, label: x.r.name, sub: x.r.sub, value: x.v, text: x.v.toFixed(2), tone: "bad", row: x.r })),
-    ariaLabel: "Si-gun-gu most at risk",
+    ariaLabel: tr("Si-gun-gu most at risk"),
     onHover: (r) => link.hover(r ? rowsHighlight(counties, [r.row]) : null),
     onClick: (r) => counties.focus(r.row),
   });
 
   // --- age and foreign residents --------------------------------------------------------------------------------
-  const aBody = section(el, { title: "Age and foreign residents", note: "Each dot is a si-gun-gu: median age across, share of foreign residents up, size = population, colour = density. Drag a rectangle to select; they light up on the map. Hover the map to find one here." });
+  const aBody = section(el, { title: tr("Age and foreign residents"), note: tr("Each dot is a si-gun-gu: median age across, share of foreign residents up, size = population, colour = density. Drag a rectangle to select; they light up on the map. Hover the map to find one here.") });
   const aCtl = document.createElement("div");
   aCtl.className = "adv-row";
   aBody.appendChild(aCtl);
-  aCtl.innerHTML = `<span class="adv-note">Colour the map by</span><button type="button" class="adv-mini" data-map="age">median age</button><button type="button" class="adv-mini" data-map="foreign_born">foreign residents</button>`;
+  aCtl.innerHTML = `<span class="adv-note">${tr("Colour the map by")}</span><button type="button" class="adv-mini" data-map="age">${tr("median age")}</button><button type="button" class="adv-mini" data-map="foreign_born">${tr("foreign residents")}</button>`;
   aCtl.addEventListener("click", (e) => { const v = e.target.closest("[data-map]")?.dataset.map; if (v) picker.set(v); });
   const dDom = robustDomain(counties.rows.map((r) => r.v.density), 0.02, true) || [1, 2000];
   const dColor = colorScale({ type: "seq", domain: dDom, log: true, ramp: RAMPS.heat });
@@ -145,12 +146,12 @@ export function mount(ctx) {
   const scatter = createScatter(aBody, {
     height: 310,
     points: counties.rows.map((r) => ({ key: r.key, x: r.v.age, y: r.v.foreign_born, s: r.v.population, c: r.v.density, label: r.name, sub: r.sub, row: r })),
-    x: { label: "Median age", fmt: (v) => String(+v.toFixed(0)) },
-    y: { label: "Foreign residents", fmt: (v) => fmtShort("pct", v) },
-    size: { label: "Population", fmt: count3, max: 14, min: 1.4 },
+    x: { label: tr("Median age"), fmt: (v) => String(+v.toFixed(0)) },
+    y: { label: tr("Foreign residents"), fmt: (v) => fmtShort("pct", v) },
+    size: { label: tr("Population"), fmt: count3, max: 14, min: 1.4 },
     color: (c) => dColor(c), colorLabel: "Density", colorFmt: (v) => `${fmtValue("float", v)} /km²`,
     labels: big,
-    refX: fin(medianOf(counties.rows, "age")) ? [{ v: medianOf(counties.rows, "age"), label: "median si-gun-gu" }] : [],
+    refX: fin(medianOf(counties.rows, "age")) ? [{ v: medianOf(counties.rows, "age"), label: tr("median si-gun-gu") }] : [],
     onHover: (p) => link.hover(p ? rowsHighlight(counties, [p.row]) : null),
     onClick: (p) => counties.focus(p.row),
     onBrush: (set) => {
@@ -159,23 +160,23 @@ export function mount(ctx) {
       selInfo.innerHTML = sel.length ? selSummary(sel) : "";
     },
   });
-  aBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.heat, domain: dDom, log: true, fmt: (v) => fmtShort("float", v), label: "People per km²" }));
+  aBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.heat, domain: dDom, log: true, fmt: (v) => fmtShort("float", v), label: tr("People per km²") }));
   const selInfo = document.createElement("div");
   selInfo.className = "adv-brushinfo";
   aBody.appendChild(selInfo);
   function selSummary(sel) {
     const pop = sel.reduce((a, r) => a + (r.v.population || 0), 0);
     const top = [...sel].sort((a, b) => (b.v.population || 0) - (a.v.population || 0)).slice(0, 5);
-    return `<b>${int(sel.length)}</b> si-gun-gu · ${count3(pop)} people (${pct(pop / n.population)} of South Korea)<br><span class="sub">Largest: ${top.map((r) => `${esc(r.name)}, ${esc(r.sub)}`).join(" · ")}</span> ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>`;
+    return `${tr("{n} si-gun-gu", { n: `<b>${int(sel.length)}</b>` })} · ${tr("{n} people", { n: count3(pop) })} (${tr("{pct} of South Korea", { pct: pct(pop / n.population) })})<br><span class="sub">${tr("Largest:")} ${top.map((r) => `${esc(r.name)}, ${esc(r.sub)}`).join(" · ")}</span> ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>`;
   }
   selInfo.addEventListener("click", (e) => { if (e.target.closest("[data-clear]")) { scatter.setSelected(null); link.base(null); selInfo.innerHTML = ""; } });
 
   el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_population", "kosis_age", "kosis_foreign", "korea_boundaries"], [
-    "The growth map colours cities by their own change; grey hexes are outside them. Switch the chart to Provinces to colour every hex by its province.",
-    `Growth and the population totals use December resident registration; density, age and the extinction index use the latest month (${esc(data.countyVintage)}).`,
-    "A si-gun-gu's dot shows its median age; the median of a group of si-gun-gu is not the average of their medians.",
-    "Foreign residents are 2024 figures, so Incheon's four gu created in 2026 have none.",
-    ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} of the smallest gu are smaller than one hex, so selecting them outlines nothing on the map.`] : []),
+    tr("The growth map colours cities by their own change; grey hexes are outside them. Switch the chart to Provinces to colour every hex by its province."),
+    tr("Growth and the population totals use December resident registration; density, age and the extinction index use the latest month ({src}).", { src: esc(tr(data.countyVintage)) }),
+    tr("A si-gun-gu's dot shows its median age; the median of a group of si-gun-gu is not the average of their medians."),
+    tr("Foreign residents are 2024 figures, so Incheon's four gu created in 2026 have none."),
+    ...(data.countiesOffMap ? [tr("{n} of the smallest gu are smaller than one hex, so selecting them outlines nothing on the map.", { n: int(data.countiesOffMap) })] : []),
   ]));
 
   return {

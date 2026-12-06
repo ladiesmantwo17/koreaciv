@@ -2,6 +2,7 @@
 // Each is an ordinary lens object ({id, name, ramp, domain, scale, format, values: per cell}) that app.setLens()
 // accepts; they are built once per data model and cached, so the lens dock's histogram cache stays valid.
 import { fin, quantile } from "./util.js";
+import { t as tr } from "../../../i18n.js";
 
 // Diverging: shrinking (brick) ← no change (parchment) → growing (teal). Dark ends so the extremes read on the map.
 const GROWTH_RAMP = ["#7a1f2b", "#c2463d", "#e8a07a", "#efe6d2", "#8fcbb8", "#2e9c8a", "#0f5e57"];
@@ -44,12 +45,12 @@ export function growthLens(data, by = "metros") {
       vals = data.levels.metros.rows.map((r) => r.v.growth);
     }
     return {
-      id: `adv-growth-${by}`, group: "people", name: by === "states" ? "Growth by province" : "Growth by city",
+      id: `adv-growth-${by}`, group: "people", name: by === "states" ? tr("Growth by province") : tr("Growth by city"),
       icon: "l-people", emoji: "📈", unit: "population change", format: "pct", scale: "linear",
       domain: symDomain(vals), ramp: GROWTH_RAMP, higher_is: "neutral", source: "kosis_population",
       description: by === "states"
-        ? `Change in registered residents ${yrs} by province (resident registration).`
-        : `Change in registered residents ${yrs} by city (resident registration). Grey hexes lie outside the cities.`,
+        ? tr("Change in registered residents {years} by province (resident registration).", { years: yrs })
+        : tr("Change in registered residents {years} by city (resident registration). Grey hexes lie outside the cities.", { years: yrs }),
       values,
     };
   });
@@ -65,10 +66,10 @@ export function scienceLens(data) {
     for (const [cell, city] of cellMetro) if (owner[cell] >= 0) values[cell] = share(city);
     const sci = app.data.nation?.yields?.find((y) => y.key === "science");
     return {
-      id: "adv-science-share", group: "knowledge", name: "Science jobs",
+      id: "adv-science-share", group: "knowledge", name: tr("Science jobs"),
       icon: "l-degrees", emoji: "🔬", unit: "of employed residents", format: "pct", scale: "linear",
       domain: robust(data.levels.metros.rows.map((r) => share(r.ref))), ramp: SCIENCE_RAMP, higher_is: "neutral", source: "kosis_establishments",
-      description: `${sci?.label || "Science"} workers (establishment jobs, counted where they work) per employed resident (where they live), by city. Commuter hubs can exceed their residents' share. Grey hexes lie outside the cities.`,
+      description: tr("{name} workers (establishment jobs, counted where they work) per employed resident (where they live), by city. Commuter hubs can exceed their residents' share. Grey hexes lie outside the cities.", { name: tr(sci?.label || "Science") }),
       values,
     };
   });

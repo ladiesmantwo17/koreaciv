@@ -10,6 +10,7 @@ import { esc, int, pct } from "../../format.js";
 import { compact } from "./fmt.js";
 import { icon } from "../../ui/icon.js";
 import { hasIcon } from "../../icons.js";
+import { t as tr, plural } from "../../i18n.js";
 
 // Icons the district catalog names (d-*) are not drawn yet; until they are, a near icon from the set stands in,
 // and canvas plaques without any icon get the letter in `mark`.
@@ -20,9 +21,9 @@ const FALLBACK = {
   aqueduct: ["i-utilities", "💧"],
 };
 const SHORT = {
-  campus: "Campus", commercial_hub: "Commerce", industrial_zone: "Industry", harbor: "Harbor", theater_square: "Theater",
-  entertainment_complex: "Leisure", aerodrome: "Aerodrome", government_plaza: "Gov. plaza", encampment: "Encampment",
-  aqueduct: "Aqueduct",
+  campus: tr("Campus"), commercial_hub: tr("Commerce"), industrial_zone: tr("Industry"), harbor: tr("Harbor"), theater_square: tr("Theater"),
+  entertainment_complex: tr("Leisure"), aerodrome: tr("Aerodrome"), government_plaza: tr("Gov. plaza"), encampment: "Encampment",
+  aqueduct: tr("Aqueduct"),
 };
 const TIER = { garrison: "Garrison", fortress: "Fortress" };
 
@@ -85,7 +86,7 @@ export function badgeOf(ddata, id) {
   if (!ddata) return ddata; // undefined (loading) or null (missing)
   const row = ddata.cities?.[id];
   if (!row) return null;
-  if (!row.badge) return { label: "Diversified", text: "No district passes the rule: no industry group stands out.", color: "#6a7484", icon: null, district: null };
+  if (!row.badge) return { label: tr("Diversified"), text: tr("No district passes the rule: no industry group stands out."), color: "#6a7484", icon: null, district: null };
   const c = catalog(ddata).get(row.badge.district) || {};
   return { ...row.badge, color: c.color || "#6a7484", icon: iconFor(row.badge.district, c), emoji: FALLBACK[row.badge.district]?.[1] };
 }
@@ -93,7 +94,7 @@ export function badgeOf(ddata, id) {
 export function badgeHtml(m, ddata) {
   const b = badgeOf(ddata, m.city.id);
   if (!b) return "";
-  return `<span class="cv-type${b.district ? "" : " plain"}" style="--tc:${esc(b.color)}" title="City type: ${esc(b.text || b.label)} (establishment census ${esc(String(ddata.year || ""))}, SGIS)">
+  return `<span class="cv-type${b.district ? "" : " plain"}" style="--tc:${esc(b.color)}" title="${esc(tr("City type: {type} (establishment census {year}, SGIS)", { type: b.text || b.label, year: String(ddata.year || "") }))}">
     <span class="cv-type-ic">${icon(b.icon, b.emoji || "◆", { size: 13 })}</span>${esc(b.label)}</span>`;
 }
 
@@ -102,28 +103,28 @@ const ge = (lb) => (lb ? "≥" : "");
 function lqTag(lq, lb, tip) {
   if (lq == null) return "";
   const cls = lq >= 1.25 ? "hi" : lq <= 0.75 ? "lo" : "mid";
-  return `<span class="cv-lq ${cls}" title="${esc(tip || `Location quotient: ${lq.toFixed(2)}× the national share of jobs`)}">×${ge(lb)}${lq.toFixed(1)}</span>`;
+  return `<span class="cv-lq ${cls}" title="${esc(tip || tr("Location quotient: {x}× the national share of jobs", { x: lq.toFixed(2) }))}">×${ge(lb)}${lq.toFixed(1)}</span>`;
 }
 
 function districtCard(d, row, ddata, mil) {
   const nat = ddata?.national || {};
   const c = d.cat || {};
   const lb = !!d.lower_bound;
-  const supTip = lb ? ` SGIS withheld part of this in ${d.suppressed} area${d.suppressed === 1 ? "" : "s"} of the city, so it is a lower bound.` : "";
+  const supTip = lb ? ` ${plural(d.suppressed, "SGIS withheld part of this in {n} area of the city, so it is a lower bound.", "SGIS withheld part of this in {n} areas of the city, so it is a lower bound.")}` : "";
   const facts = [];
   if (d.emp != null) {
-    facts.push(`<div><span>Jobs</span><b>${ge(lb)}${compact(d.emp)}</b><small>${d.share != null ? `${pct(d.share, 1)} of the city's` : ""}</small></div>`);
+    facts.push(`<div><span>${tr("Jobs")}</span><b>${ge(lb)}${compact(d.emp)}</b><small>${d.share != null ? tr("{pct} of the city's", { pct: pct(d.share, 1) }) : ""}</small></div>`);
   }
   if (d.strength != null) {
-    facts.push(`<div title="Jobs above the national norm: jobs − jobs ÷ LQ (how districts are ranked)"><span>Above norm</span><b>${ge(lb)}${compact(Math.max(0, d.strength))}</b><small>jobs</small></div>`);
+    facts.push(`<div title="${tr("Jobs above the national norm: jobs − jobs ÷ LQ (how districts are ranked)")}"><span>${tr("Above norm")}</span><b>${ge(lb)}${compact(Math.max(0, d.strength))}</b><small>${tr("jobs")}</small></div>`);
   }
   let spec = "";
   if (d.sub && d.subName) {
     // the speciality's own withheld flag (districts.json sub_lower_bound; older files: the top-industries row)
     const slb = d.sub_lower_bound ?? !!(row?.top || []).find((t) => t.ksic === d.sub)?.lower_bound;
-    spec = `<p class="cv-dc-sub">${d.via === "specialty" ? "Qualifies through" : "Strongest speciality"}: <b>${esc(d.subName)}</b> ${lqTag(d.sub_lq, slb, slb ? `Location quotient: at least ${d.sub_lq.toFixed(2)}× the national share (SGIS withheld part of it, so it is a lower bound)` : undefined)}${
-      d.sub_emp != null ? ` <small>${ge(slb)}${compact(d.sub_emp)} jobs</small>` : ""}${
-      d.via === "specialty" && d.lq != null ? `<br><small>The district's industries as a whole are ${d.lq.toFixed(2)}× the national share; this speciality alone passes the rule.</small>` : ""}</p>`;
+    spec = `<p class="cv-dc-sub">${d.via === "specialty" ? tr("Qualifies through") : tr("Strongest speciality")}: <b>${esc(d.subName)}</b> ${lqTag(d.sub_lq, slb, slb ? tr("Location quotient: at least {x}× the national share (SGIS withheld part of it, so it is a lower bound)", { x: d.sub_lq.toFixed(2) }) : undefined)}${
+      d.sub_emp != null ? ` <small>${ge(slb)}${compact(d.sub_emp)} ${tr("jobs")}</small>` : ""}${
+      d.via === "specialty" && d.lq != null ? `<br><small>${tr("The district's industries as a whole are {x}× the national share; this speciality alone passes the rule.", { x: d.lq.toFixed(2) })}</small>` : ""}</p>`;
   }
   let milHtml = "";
   if (d.military) {
@@ -141,7 +142,7 @@ function districtCard(d, row, ddata, mil) {
   return `<div class="cv-dc" style="--dc:${esc(d.color)}" title="${esc(c.description || "")}${esc(supTip)}">
     <div class="cv-dc-h"><span class="cv-dc-hex">${icon(d.icon, d.emoji, { size: 18 })}</span>
       <div class="cv-dc-t"><b>${title}</b><small>${esc(c.description || "")}</small></div>
-      ${d.lq != null ? lqTag(d.lq, lb, `Location quotient: the city's share of jobs in these industries is ${d.lq.toFixed(2)}× the national share.${supTip}`) : ""}</div>
+      ${d.lq != null ? lqTag(d.lq, lb, `${tr("Location quotient: the city's share of jobs in these industries is {x}× the national share.", { x: d.lq.toFixed(2) })}${supTip}`) : ""}</div>
     ${facts.length ? `<div class="cv-dc-f">${facts.join("")}</div>` : ""}
     ${spec}${milHtml}${caveat}
   </div>`;
@@ -151,13 +152,13 @@ function topTable(row, ddata) {
   const top = row?.top || [];
   if (!top.length) return "";
   const max = Math.max(...top.map((t) => t.lq || 0), 1);
-  return `<h4 class="cv-h4">Most specialised industries <span class="muted">by location quotient</span></h4>
-  <div class="cv-top" role="table" aria-label="Most specialised industries">
-    <div class="cv-top-r cv-top-hd" role="row"><span role="columnheader">Industry</span><span role="columnheader">Jobs</span><span role="columnheader">×KR</span></div>
+  return `<h4 class="cv-h4">${tr("Most specialised industries")} <span class="muted">${tr("by location quotient")}</span></h4>
+  <div class="cv-top" role="table" aria-label="${tr("Most specialised industries")}">
+    <div class="cv-top-r cv-top-hd" role="row"><span role="columnheader">${tr("Industry")}</span><span role="columnheader">${tr("Jobs")}</span><span role="columnheader">×KR</span></div>
     ${top.map((t) => {
       const title = ddata.industries?.[t.ksic]?.title || `KSIC ${t.ksic}`;
       const lb = !!t.lower_bound;
-      return `<div class="cv-top-r" role="row" title="${esc(title)} (KSIC ${esc(t.ksic)})${lb ? `. Lower bound: SGIS withheld it in ${t.suppressed} area${t.suppressed === 1 ? "" : "s"} of the city.` : ""}">
+      return `<div class="cv-top-r" role="row" title="${esc(title)} (KSIC ${esc(t.ksic)})${lb ? `. ${plural(t.suppressed, "Lower bound: SGIS withheld it in {n} area of the city.", "Lower bound: SGIS withheld it in {n} areas of the city.")}` : ""}">
         <span role="cell" class="cv-top-n">${esc(title)}<i style="width:${((Math.log(1 + (t.lq || 0)) / Math.log(1 + max)) * 100).toFixed(1)}%"></i></span>
         <span role="cell">${ge(lb)}${compact(t.emp)}</span>
         <span role="cell"><b>${t.lq != null ? `${ge(lb)}${t.lq.toFixed(1)}` : "–"}</b></span></div>`;
@@ -167,33 +168,33 @@ function topTable(row, ddata) {
 
 /** The Districts section body. ddata: districts.json (undefined while loading, null when missing). */
 export function districtsHtml(m, ddata, mil) {
-  if (ddata === undefined) return `<p class="muted cv-note">Loading districts…</p>`;
-  if (!ddata) return `<p class="muted cv-note">District data is not available.</p>`;
+  if (ddata === undefined) return `<p class="muted cv-note">${tr("Loading districts…")}</p>`;
+  if (!ddata) return `<p class="muted cv-note">${tr("District data is not available.")}</p>`;
   const id = m.city.id;
   const row = ddata.cities?.[id] || null;
   const list = cityDistricts(ddata, mil, id);
   const b = badgeOf(ddata, id);
   let lead;
   if (!row) {
-    lead = `<p class="cv-lead">SGIS has no establishment figures for ${esc(m.city.name)}, so it has no industry districts.</p>`;
+    lead = `<p class="cv-lead">${tr("SGIS has no establishment figures for {name}, so it has no industry districts.", { name: esc(m.city.name) })}</p>`;
   } else {
     lead = `<p class="cv-lead">${b?.district ? `<b class="cv-type-l" style="--tc:${esc(b.color)}">${esc(b.label)}</b> · ${esc(b.text || "")}. ` : ""}${
-      int(row.emp)} jobs counted where the establishments are (${int(ddata.national?.emp)} nationally).</p>`;
+      tr("{n} jobs counted where the establishments are ({nat} nationally).", { n: int(row.emp), nat: int(ddata.national?.emp) })}</p>`;
   }
   const cards = list.length
     ? `<div class="cv-dcs">${list.map((d) => districtCard(d, row, ddata, mil)).join("")}</div>`
-    : row ? `<p class="muted cv-note">No district passes the rule here: the city's jobs are spread like the nation's.</p>` : "";
+    : row ? `<p class="muted cv-note">${tr("No district passes the rule here: the city's jobs are spread like the nation's.")}</p>` : "";
   const milRule = mil?.rule && list.some((d) => d.military) ? `<p><b>Encampment tier</b> (military.json): ${esc(mil.rule)}</p>` : "";
   return `${lead}
     ${cards}
     ${topTable(row, ddata)}
     <div class="cv-schematic">
-      <p><b>◆ On the map</b> each district stands as a plaque on a hex near the city. The positions are schematic: they show what the city specialises in, not where the jobs are.</p>
+      <p>${tr("<b>◆ On the map</b> each district stands as a plaque on a hex near the city. The positions are schematic: they show what the city specialises in, not where the jobs are.")}</p>
     </div>
-    <details class="cv-more cv-rule"><summary>How districts are chosen</summary>
+    <details class="cv-more cv-rule"><summary>${tr("How districts are chosen")}</summary>
       <p>${esc(ddata.rule?.text || "")}</p>${milRule}
-      <p>The establishment census counts workers (owners and unpaid family workers included) where the establishment is, not where they live; it leaves out farms, fisheries and forestry run by individuals, households and defence.</p>
+      <p>${tr("The establishment census counts workers (owners and unpaid family workers included) where the establishment is, not where they live; it leaves out farms, fisheries and forestry run by individuals, households and defence.")}</p>
     </details>
-    <p class="cv-note">${esc(ddata.vintage || "Census on Establishments (SGIS)")}, all establishments (the Government plaza leaves out defence). ×N = location quotient; ≥ = a lower bound (SGIS withheld an area's figure).${
+    <p class="cv-note">${esc(ddata.vintage || tr("Census on Establishments (SGIS)"))}, ${tr("all establishments (the Government plaza leaves out defence). ×N = location quotient; ≥ = a lower bound (SGIS withheld an area's figure).")}${
       mil && list.some((d) => d.military) ? ` Encampment tier: ${esc(typeof mil.vintage === "object" ? [mil.vintage.installations, mil.vintage.acs].filter(Boolean).join("; ") : mil.vintage || "")}.` : ""}</p>`;
 }

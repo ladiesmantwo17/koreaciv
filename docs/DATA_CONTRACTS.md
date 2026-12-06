@@ -480,6 +480,15 @@ A list of `{id, title, publisher, homepage, license, description, used_for, vint
 `files` lists only files the latest `process()` used (`_files`), or every manifest entry if the source didn't say. A file
 saved by `download_prefix()` has a `partial` note in the manifest, and its `sha256`/`bytes` describe the saved part.
 
+## Translation (web/i18n)
+
+Data files stay in English. The Korean site translates their display text when it loads them: `web/i18n/fields.json`
+lists, per file, the paths of the text fields to translate (`a.b`, `list[].x`, `map.*`; a trailing `~` also matches
+`{placeholder}` patterns in the table; a leading `!` marks a field the tests check but the code translates where it
+shows it, because code compares the English value). Each text must be a key of `web/i18n/ko.json`. Renaming a field
+or adding display text to a data file means updating `fields.json` and `ko.json`; `tests/test_i18n.py` fails until
+both agree. Place names are not in the table: objects with `name` and `name_ko` swap them on the Korean site.
+
 ## Browser module boundaries (web/js)
 
 * `world.js`: `prepareWorld(world, cities, extras) → w` with `w.grid`, `w.raw`, `w.stateColor[]`, `w.cityByCell: Map<cell, city>`;

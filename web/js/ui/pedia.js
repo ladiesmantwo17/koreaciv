@@ -3,13 +3,14 @@ import { resolveTables } from "../terrain.js";
 import { esc } from "../format.js";
 import { parseHex, luminance } from "../color.js";
 import { icon, glyph } from "./icon.js";
+import { t as tr } from "../i18n.js";
 
 const COVER_ICON = { forest_deciduous: "l-forest", forest_evergreen: "l-forest", forest_mixed: "l-forest", cropland: "l-farmland", pasture: "l-farmland", urban: "l-developed" };
 // Glyph colour that reads on a resource medallion (dark on light faces such as nuclear yellow or silver).
 const inkOn = (hex) => {
   try { return /^#[0-9a-f]{6}$/i.test(hex || "") && luminance(parseHex(hex)) > 0.4 ? "#1c1710" : "#f8f0d8"; } catch { return "#f8f0d8"; }
 };
-const CATEGORY = { energy: "Energy", mineral: "Minerals", agri: "Agriculture" };
+const CATEGORY = { energy: tr("Energy"), mineral: tr("Minerals"), agri: tr("Agriculture") };
 
 export function initPedia(data) {
   const modal = document.getElementById("pedia");
@@ -19,76 +20,53 @@ export function initPedia(data) {
   const srcName = (id) => data.sources?.find((s) => s.id === id)?.title || id || "";
   let restoreFocus = null;
 
-  const h2 = (ic, fb, text) => `<h2>${icon(ic, fb, { size: 24 })}<span>${esc(text)}</span></h2>`;
+  const h2 = (ic, fb, text) => `<h2>${icon(ic, fb, { size: 24 })}<span>${esc(tr(text))}</span></h2>`;
 
   const pages = {
     "About this map": () => `
       ${h2("pedia", "📖", "About this map")}
-      <p>This is the real South Korea, drawn like a strategy game. Nothing is invented: every tile, city and
-      number comes from public data, listed under <i>Sources</i>. It is a fork of Andrej Karpathy's
-      <i>usaciv</i> (MIT licence).</p>
-      <h4>How it's built</h4>
-      <p>South Korea is projected (Albers equal-area, standard parallels 34° and 38° N) and cut into
-      ${data.world.grid.cols}×${data.world.grid.rows} hexes, each ${data.world.grid.radius * 2} km corner to corner. Each hex
-      belongs to the province (si-do) and si-gun-gu under its centre, on the 2026 borders (Gwangju and Jeonnam are one
-      province). Terrain comes from elevation samples inside each hex.</p>
-      <p><b>Cities</b> are the metropolitan cities (Seoul, Busan, Daegu, Incheon, Gwangju, Daejeon, Ulsan), Sejong and every
-      si (시), placed at their most built-up hex. A metropolitan city's numbers cover all its gu and gun; a si's cover the
-      whole si, farmland and mountains included.</p>
-      <h4>Controls</h4>
-      <p>Drag or arrow keys / WASD to pan · scroll, +/– or double-click to zoom · click a city or a province to open it ·
-      / or ⌘K to search · L to cycle lenses · R to show or hide resources · ? for all shortcuts · Esc to close.</p>
-      <p>The address bar always holds a link to what you're looking at (lens, selection and view); use <i>Share</i> to copy it
-      or to download a picture.</p>`,
+      <p>${tr("This is the real South Korea, drawn like a strategy game. Nothing is invented: every tile, city and number comes from public data, listed under <i>Sources</i>. It is a fork of Andrej Karpathy's <i>usaciv</i> (MIT licence).")}</p>
+      <h4>${tr("How it's built")}</h4>
+      <p>${tr("South Korea is projected (Albers equal-area, standard parallels 34° and 38° N) and cut into {cols}×{rows} hexes, each {km} km corner to corner. Each hex belongs to the province (si-do) and si-gun-gu under its centre, on the 2026 borders (Gwangju and Jeonnam are one province). Terrain comes from elevation samples inside each hex.", { cols: data.world.grid.cols, rows: data.world.grid.rows, km: data.world.grid.radius * 2 })}</p>
+      <p>${tr("<b>Cities</b> are the metropolitan cities (Seoul, Busan, Daegu, Incheon, Gwangju, Daejeon, Ulsan), Sejong and every si (시), placed at their most built-up hex. A metropolitan city's numbers cover all its gu and gun; a si's cover the whole si, farmland and mountains included.")}</p>
+      <h4>${tr("Controls")}</h4>
+      <p>${tr("Drag or arrow keys / WASD to pan · scroll, +/– or double-click to zoom · click a city or a province to open it · / or ⌘K to search · L to cycle lenses · R to show or hide resources · ? for all shortcuts · Esc to close.")}</p>
+      <p>${tr("The address bar always holds a link to what you're looking at (lens, selection and view); use <i>Share</i> to copy it or to download a picture.")}</p>`,
     Yields: () => `
       ${h2("y-production", "⚙️", "Yields")}
-      <p>Civilization's yields mapped onto real measures. Job-based yields count workers in an industry (each
-      description says whether where they live or where they work). <b>Gold is GRDP</b>: output per year, counted where
-      the work is done.</p>
+      <p>${tr("Civilization's yields mapped onto real measures. Job-based yields count workers in an industry (each description says whether where they live or where they work). <b>Gold is GRDP</b>: output per year, counted where the work is done.")}</p>
       <table>${data.nation.yields.map((y) => `<tr><td class="ic" style="color:${esc(y.color)}">${glyph(y, 26)}</td><td><b style="color:${esc(y.color)}">${esc(y.label)}${y.key === "gold" ? " (GRDP)" : ""}</b><br>${esc(y.description)}</td></tr>`).join("")}</table>
-      <h4>Work &amp; housing</h4>
-      <p>Unemployment = unemployed ÷ economically active population (Regional Employment Survey). Home prices and rents
-      are the Korea Real Estate Board's indices (R-ONE), published for provinces and metropolitan cities only.</p>`,
+      <h4>${tr("Work &amp; housing")}</h4>
+      <p>${tr("Unemployment = unemployed ÷ economically active population (Regional Employment Survey). Home prices and rents are the Korea Real Estate Board's indices (R-ONE), published for provinces and metropolitan cities only.")}</p>`,
     Provinces: () => `
       ${h2("terrain", "🗺️", "Provinces")}
-      <p>Click any land hex without a city to open its province. A province's numbers are the province totals from the
-      same tables as the cities (${esc(data.nation.vintage)}${data.nation.gdp_vintage ? `; GRDP from ${esc(data.nation.gdp_vintage)}` : ""}),
-      not the sum of its cities, so the gun (counties) count too.</p>
-      <p><b>Ranks</b> ("#3 of 16") compare the 16 provinces and metropolitan-level cities on the 2026 map; 1 is the largest.
-      Seoul, Busan, Daegu, Incheon, Daejeon, Ulsan and Sejong are each both a province and a city.</p>
-      ${data.states ? "" : `<p class="muted">This data build has no states.json, so province panels show names and cities only.</p>`}`,
+      <p>${tr("Click any land hex without a city to open its province. A province's numbers are the province totals from the same tables as the cities ({src}), not the sum of its cities, so the gun (counties) count too.", { src: `${esc(data.nation.vintage)}${data.nation.gdp_vintage ? `; ${tr("GRDP from {src}", { src: esc(data.nation.gdp_vintage) })}` : ""}` })}</p>
+      <p>${tr("<b>Ranks</b> (\"#3 of 16\") compare the 16 provinces and metropolitan-level cities on the 2026 map; 1 is the largest. Seoul, Busan, Daegu, Incheon, Daejeon, Ulsan and Sejong are each both a province and a city.")}</p>
+      ${data.states ? "" : `<p class="muted">${tr("This data build has no states.json, so province panels show names and cities only.")}</p>`}`,
     Terrain: () => {
-      const t = data.w?.tables || resolveTables(data.world.tables);
+      const tb = data.w?.tables || resolveTables(data.world.tables);
       const hasCover = Array.isArray(data.world.cover);
       const row = (x) => `<tr><td class="nm">${x.color ? `<span class="swatch" style="background:${esc(x.color)}"></span>` : ""}${
         COVER_ICON[x.key] ? icon(COVER_ICON[x.key], "", { size: 15 }) + " " : ""}<b>${esc(x.name)}</b></td><td>${esc(x.rule || "")}</td></tr>`;
       return `
       ${h2("terrain", "🗺️", "Terrain")}
-      <p>Each hex averages the ETOPO 2022 elevation samples inside it. Relief comes from the mean elevation and roughness
-      (standard deviation) of those samples; shading comes from elevation differences with neighbouring hexes, lit from the
-      north-west.</p>
-      <h4>${icon("l-forest", "🌲", { size: 16 })} Land cover</h4>
+      <p>${tr("Each hex averages the ETOPO 2022 elevation samples inside it. Relief comes from the mean elevation and roughness (standard deviation) of those samples; shading comes from elevation differences with neighbouring hexes, lit from the north-west.")}</p>
+      <h4>${icon("l-forest", "🌲", { size: 16 })} ${tr("Land cover")}</h4>
       ${hasCover
-        ? `<p>The base colour of each hex is its dominant land-cover group: the largest group among the land samples inside it.
-           Small symbols show the mix: trees scale with the forest share, and fields, reeds, shrubs and grass tufts mark farmland,
-           wetland, scrub and grassland.</p>
-           <table>${t.cover.filter((x) => x.id > 0).map(row).join("")}</table>`
-        : `<p class="muted">This data build has no land-cover layer yet; land is coloured by elevation.</p>`}
-      <h4>Relief</h4>
-      <table>${t.relief.map(row).join("")}</table>
-      <h4>${icon("r-hydro", "💧", { size: 16 })} Water</h4>
-      <table>${t.water.filter((x) => x.id > 0).map(row).join("")}</table>
-      <h4>Beyond the borders</h4>
-      <p class="muted">Foreign land (North Korea, China and Japan) is drawn under a light fog: it is shown for context and
-      not mapped in detail. All statistics are for South Korea only.</p>`;
+        ? `<p>${tr("The base colour of each hex is its dominant land-cover group: the largest group among the land samples inside it. Small symbols show the mix: trees scale with the forest share, and fields, reeds, shrubs and grass tufts mark farmland, wetland, scrub and grassland.")}</p>
+           <table>${tb.cover.filter((x) => x.id > 0).map(row).join("")}</table>`
+        : `<p class="muted">${tr("This data build has no land-cover layer yet; land is coloured by elevation.")}</p>`}
+      <h4>${tr("Relief")}</h4>
+      <table>${tb.relief.map(row).join("")}</table>
+      <h4>${icon("r-hydro", "💧", { size: 16 })} ${tr("Water")}</h4>
+      <table>${tb.water.filter((x) => x.id > 0).map(row).join("")}</table>
+      <h4>${tr("Beyond the borders")}</h4>
+      <p class="muted">${tr("Foreign land (North Korea, China and Japan) is drawn under a light fog: it is shown for context and not mapped in detail. All statistics are for South Korea only.")}</p>`;
     },
     Lenses: () => `
       ${h2("layers", "▤", "Lenses")}
-      <p>Lenses recolour the map by one measure, built from si-gun-gu data (${esc(data.lenses.vintage)}). Each hex is sampled
-      at 7 points. A si-gun-gu covering some of them is assumed to cover that share of the hex. Small gu that no sample hits
-      (Seoul's Jung-gu, several of Busan's) are added to the hex containing their centre. Other measures are averaged over
-      the si-gun-gu in a hex, weighted by population.</p>
-      <p>The legend shows how many hexes fall at each value. Hover or drag on it to show only that range on the map.</p>
+      <p>${tr("Lenses recolour the map by one measure, built from si-gun-gu data ({src}). Each hex is sampled at 7 points. A si-gun-gu covering some of them is assumed to cover that share of the hex. Small gu that no sample hits (Seoul's Jung-gu, several of Busan's) are added to the hex containing their centre. Other measures are averaged over the si-gun-gu in a hex, weighted by population.", { src: esc(data.lenses.vintage) })}</p>
+      <p>${tr("The legend shows how many hexes fall at each value. Hover or drag on it to show only that range on the map.")}</p>
       ${(data.lenses.groups || [{ id: null, name: "" }]).map((g) => {
         const ls = data.lenses.lenses.filter((l) => !g.id || l.group === g.id);
         if (!ls.length) return "";
@@ -96,27 +74,24 @@ export function initPedia(data) {
           <div class="lens-entry"><div class="le-ic">${glyph(l, 26)}</div><div>
           <h4>${esc(l.name)}</h4><p>${esc(l.description)}<br>
           <i class="le-ramp" style="background:linear-gradient(90deg, ${(l.ramp || []).map(esc).join(",")})"></i>
-          <span class="muted">Scale: ${esc(l.scale)}, ${l.domain[0].toLocaleString()}–${l.domain[1].toLocaleString()} ${esc(l.unit)}${
-            l.higher_is === "good" ? " · higher is better" : l.higher_is === "bad" ? " · higher is worse" : ""}${l.source ? " · " + esc(srcName(l.source)) : ""}</span></p></div></div>`).join("")}`;
+          <span class="muted">${tr("Scale: {scale}", { scale: esc(tr(l.scale)) })}, ${l.domain[0].toLocaleString()}–${l.domain[1].toLocaleString()} ${esc(tr(l.unit))}${
+            l.higher_is === "good" ? ` · ${tr("higher is better")}` : l.higher_is === "bad" ? ` · ${tr("higher is worse")}` : ""}${l.source ? " · " + esc(srcName(l.source)) : ""}</span></p></div></div>`).join("")}`;
       }).join("")}`,
     Resources: () => {
       const r = data.resources;
-      if (!r?.types?.length) return `${h2("resources", "⛏️", "Resources")}<p class="muted">This data build has no resources layer.</p>`;
+      if (!r?.types?.length) return `${h2("resources", "⛏️", "Resources")}<p class="muted">${tr("This data build has no resources layer.")}</p>`;
       const count = new Map();
       for (const it of r.items || []) count.set(it.type, (count.get(it.type) || 0) + 1);
       const cats = [...new Set(r.types.map((t) => t.category || "other"))];
       return `
       ${h2("resources", "⛏️", "Resources")}
-      <p>Resources mark the country's biggest power plants on the tiles where they are (KEPCO capacity, Wikidata
-      locations; solar and wind farms are not in KEPCO's per-plant tables, and there are no mines).
-      Only meaningful sites are shown: each type's threshold is in its description. When zoomed out, a hex shows its
-      highest-ranked resource; zoom in to see more. Press <b>R</b> to show or hide them.</p>
+      <p>${tr("Resources mark the country's biggest power plants on the tiles where they are (KEPCO capacity, Wikidata locations; solar and wind farms are not in KEPCO's per-plant tables, and there are no mines). Only meaningful sites are shown: each type's threshold is in its description. When zoomed out, a hex shows its highest-ranked resource; zoom in to see more. Press <b>R</b> to show or hide them.")}</p>
       ${cats.map((c) => `<h4>${esc(CATEGORY[c] || c)}</h4><table class="res-table">
-        <tr><th></th><th>Type</th><th>What counts</th><th>Sites</th></tr>
+        <tr><th></th><th>${tr("Type")}</th><th>${tr("What counts")}</th><th>${tr("Sites")}</th></tr>
         ${r.types.filter((t) => (t.category || "other") === c).map((t) => `<tr>
           <td class="ic"><span class="res-ic" style="background:${esc(t.color || "#24384f")};color:${inkOn(t.color)}">${glyph(t, 20)}</span></td>
-          <td class="nm"><b>${esc(t.name)}</b>${t.unit ? `<br><span class="muted">value in ${esc(t.unit)}</span>` : ""}</td>
-          <td>${esc(t.description || "")}<br><span class="muted">Source: ${esc(srcName(t.source))}</span></td>
+          <td class="nm"><b>${esc(t.name)}</b>${t.unit ? `<br><span class="muted">${tr("value in {unit}", { unit: esc(t.unit) })}</span>` : ""}</td>
+          <td>${esc(t.description || "")}<br><span class="muted">${tr("Source: {src}", { src: esc(srcName(t.source)) })}</span></td>
           <td class="num">${count.get(t.id) || 0}</td></tr>`).join("")}</table>`).join("")}`;
     },
     Sources: () => `
@@ -125,7 +100,7 @@ export function initPedia(data) {
         <h4>${esc(s.title)}</h4>
         <p>${esc(s.description)}<br>
         <span class="muted">${esc(s.publisher)} · ${esc(s.license)}${s.vintage ? " · " + esc(s.vintage) : ""} ·
-        <a href="${esc(s.homepage)}" target="_blank" rel="noopener">homepage</a></span></p>
+        <a href="${esc(s.homepage)}" target="_blank" rel="noopener">${tr("homepage")}</a></span></p>
         <table>${(s.files || []).map((f) => `<tr><td><code>${esc(f.url)}</code></td><td class="muted" style="white-space:nowrap">${esc((f.retrieved || "").slice(0, 10))}<br>${((f.bytes || 0) / 1e6).toFixed(1)} MB</td></tr>`).join("")}</table>`).join("")}`,
   };
 
@@ -139,7 +114,7 @@ export function initPedia(data) {
       b.setAttribute("aria-current", on ? "page" : "false");
     });
   };
-  nav.innerHTML = `<div class="hd">Almanac</div>` + Object.keys(pages).map((p) => `<button data-page="${esc(p)}">${esc(p)}</button>`).join("");
+  nav.innerHTML = `<div class="hd">${tr("Almanac")}</div>` + Object.keys(pages).map((p) => `<button data-page="${esc(p)}">${esc(tr(p))}</button>`).join("");
   nav.onclick = (e) => {
     const b = e.target.closest("button[data-page]");
     if (b) show(b.dataset.page);

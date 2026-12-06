@@ -8,12 +8,13 @@
 import { createModel } from "./model.js";
 import { makeLayers } from "./layers.js";
 import { tips } from "./tips.js";
+import { t as tr } from "../../i18n.js";
 
 const TOGGLES = [
-  { id: "roads", label: "Roads", icon: "t-road", def: true, title: "Expressways and major roads (Natural Earth, as map art)", layers: ["roads"] },
-  { id: "rail", label: "Railways", icon: "t-rail", def: true, title: "Main and secondary rail lines (Natural Earth, as map art)", layers: ["rail"] },
-  { id: "hubs", label: "Ports & airports", icon: "d-harbor", def: true, title: "Trade ports by ships' gross tonnage, airports by passengers (KOSIS, 2025)", layers: ["hubs"] },
-  { id: "wonders", label: "Wonders", icon: "w-landmark", def: true, title: "National parks by visitors and UNESCO World Heritage sites", layers: ["wonders", "protected", "plates"] },
+  { id: "roads", label: tr("Roads"), icon: "t-road", def: true, title: tr("Expressways and major roads (Natural Earth, as map art)"), layers: ["roads"] },
+  { id: "rail", label: tr("Railways"), icon: "t-rail", def: true, title: tr("Main and secondary rail lines (Natural Earth, as map art)"), layers: ["rail"] },
+  { id: "hubs", label: tr("Ports & airports"), icon: "d-harbor", def: true, title: tr("Trade ports by ships' gross tonnage, airports by passengers (KOSIS, 2025)"), layers: ["hubs"] },
+  { id: "wonders", label: tr("Wonders"), icon: "w-landmark", def: true, title: tr("National parks by visitors and UNESCO World Heritage sites"), layers: ["wonders", "protected", "plates"] },
 ];
 
 export function install(app) {

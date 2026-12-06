@@ -75,11 +75,15 @@ static site that you can upload to any static host (Netlify, S3, GitHub Pages…
 To make a deploy package:
 
 ```bash
-uv run python -m pipeline package      # → usaciv.zip: one file to upload
+uv run python -m pipeline package      # → koreaciv-en.zip and koreaciv-ko.zip: one file per language
 ```
 
-`koreaciv.zip` unzips to a `koreaciv/` folder: `web/` without the dev pages, plus `koreaciv-source.zip`: this whole project, minus downloads and
-caches, which the in-app help links to. If you publish your own copy, set the site address in `web/index.html` (the
+There are two sites, English and Korean, built from one codebase. `koreaciv-en.zip` unzips to a `koreaciv-en/` folder
+and `koreaciv-ko.zip` to `koreaciv-ko/`: `web/` without the dev pages, plus `koreaciv-source.zip`: this whole project,
+minus downloads and caches, which the in-app help links to. The code is written in English; the Korean site looks every
+text up in one table, `web/i18n/ko.json` ({English: Korean}), and `web/i18n/fields.json` lists the data-file fields it
+translates. `tests/test_i18n.py` fails on any text without a Korean entry. Locally, `?lang=ko` or `?lang=en` picks the
+language. If you publish your own copy, set the site address in `web/index.html` (the
 social-card tags) and in `SITE_URL` in `web/js/app/share.js` (printed on share images).
 
 To rebuild the data from the original publishers:
@@ -142,7 +146,7 @@ uv run python -m pipeline build --force               # rebuild everything
 uv run python -m pipeline check                       # validate web/data + data-quality report (exit 1 on FAIL)
 uv run python -m pipeline all [--offline]             # fetch + process + build + check
 uv run python -m pipeline serve [--port 8765]         # serve web/
-uv run python -m pipeline package                     # usaciv.zip: the site to upload, with the source inside
+uv run python -m pipeline package                     # koreaciv-en.zip + koreaciv-ko.zip: the sites, with the source inside
 uv run python -m unittest discover -s tests           # tests
 ```
 
