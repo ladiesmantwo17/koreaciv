@@ -59,10 +59,6 @@ by a small Python pipeline that uses only the standard library, from public down
   - Works on phones.
 - **Art gallery** at `/dev/art.html`: every terrain, city, water, icon, banner and map-layer specimen at four zoom
   levels, for working on the art.
-- **Trailer maker** at `/dev/trailer.html`: renders a 30-second 1080p MP4 trailer of the map frame by frame,
-  entirely in the browser (WebCodecs H.264 and AAC, and a small hand-written MP4 writer, with no tools to install).
-  Its soundtrack is an original score synthesised in code with the Web Audio API and timed to the cuts
-  (`web/dev/trailer/score.js`). The shots, captions, title and URL are in `web/dev/trailer/storyboard.js`.
 
 ## Quick start
 
@@ -82,10 +78,9 @@ To make a deploy package:
 uv run python -m pipeline package      # → usaciv.zip: one file to upload
 ```
 
-`usaciv.zip` unzips to a `usaciv/` folder: `web/` without the dev pages, plus `usaciv-source.zip`: this whole project, minus downloads and
-caches, which the in-app help links to. If you publish your own copy, change the address `karpathy.ai/usaciv` in
-`web/index.html` (the social-card tags), in `SITE_URL` in `web/js/app/share.js` (printed on share images) and in
-`web/dev/trailer/storyboard.js`.
+`koreaciv.zip` unzips to a `koreaciv/` folder: `web/` without the dev pages, plus `koreaciv-source.zip`: this whole project, minus downloads and
+caches, which the in-app help links to. If you publish your own copy, set the site address in `web/index.html` (the
+social-card tags) and in `SITE_URL` in `web/js/app/share.js` (printed on share images).
 
 To rebuild the data from the original publishers:
 

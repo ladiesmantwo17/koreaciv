@@ -24,7 +24,7 @@ SOURCE_ZIP = f"{NAME}-source.zip"
 SOURCE_ITEMS = ["README.md", "LICENSE", "pyproject.toml", "uv.lock", ".gitignore", "docs", "pipeline", "tests", "web"]
 SKIP_NAMES = {"__pycache__", ".DS_Store"}
 SKIP_SUFFIXES = {".pyc", ".part"}
-# Dev-only pages (art gallery, trailer maker) ship in the source zip but not on the public site.
+# Dev-only pages (the art gallery) ship in the source zip but not on the public site.
 SITE_SKIP_DIRS = {"dev"}
 
 ZIP_TIME = (2026, 1, 1, 0, 0, 0)

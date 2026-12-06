@@ -57,8 +57,8 @@ RULES = {
     "ports": f"Trade ports whose ships entering and leaving in the year add up to at least {PORT_MIN_GT / 1e6:.0f} "
              "million gross tons (Ministry of Oceans and Fisheries, via KOSIS): a measure of ship traffic, not of "
              "cargo. Placed at the port's Wikidata point.",
-    "airports": "Every airport with scheduled traffic in the year (Korea Airports Corporation and Incheon "
-                "International Airport, via KOSIS), placed at its Wikidata point. Size tiers by passengers "
+    "airports": "Every airport with scheduled traffic in the year (Korea Airports Corporation's national "
+                "airport statistics, Incheon included, via KOSIS), placed at its Wikidata point. Size tiers by passengers "
                 "(arriving and departing): large 10 million or more, medium 1 million or more, small the rest.",
 }
 

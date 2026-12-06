@@ -24,37 +24,39 @@ export function initPedia(data) {
   const pages = {
     "About this map": () => `
       ${h2("pedia", "📖", "About this map")}
-      <p>This is the real United States, drawn like a strategy game. Nothing is invented: every tile, city and
-      number comes from public data, listed under <i>Sources</i>.</p>
+      <p>This is the real South Korea, drawn like a strategy game. Nothing is invented: every tile, city and
+      number comes from public data, listed under <i>Sources</i>. It is a fork of Andrej Karpathy's
+      <i>usaciv</i> (MIT licence).</p>
       <h4>How it's built</h4>
-      <p>The lower 48 states are projected (Albers equal-area) and cut into ${data.world.grid.cols}×${data.world.grid.rows}
-      hexes, each ${data.world.grid.radius * 2} km corner to corner. Each hex belongs to the state and county under its centre.
-      Terrain comes from elevation samples inside each hex.</p>
-      <p><b>Cities</b> are the metropolitan and micropolitan areas published in the ACS 1-year estimates (the Census Bureau
-      includes areas of roughly 65,000+ people, so a few now fall slightly below that), placed at their principal city. Their numbers cover the whole metro area, not just the city proper.</p>
+      <p>South Korea is projected (Albers equal-area, standard parallels 34° and 38° N) and cut into
+      ${data.world.grid.cols}×${data.world.grid.rows} hexes, each ${data.world.grid.radius * 2} km corner to corner. Each hex
+      belongs to the province (si-do) and si-gun-gu under its centre, on the 2026 borders (Gwangju and Jeonnam are one
+      province). Terrain comes from elevation samples inside each hex.</p>
+      <p><b>Cities</b> are the metropolitan cities (Seoul, Busan, Daegu, Incheon, Gwangju, Daejeon, Ulsan), Sejong and every
+      si (시), placed at their most built-up hex. A metropolitan city's numbers cover all its gu and gun; a si's cover the
+      whole si, farmland and mountains included.</p>
       <h4>Controls</h4>
-      <p>Drag or arrow keys / WASD to pan · scroll, +/– or double-click to zoom · click a city or a state to open it ·
+      <p>Drag or arrow keys / WASD to pan · scroll, +/– or double-click to zoom · click a city or a province to open it ·
       / or ⌘K to search · L to cycle lenses · R to show or hide resources · ? for all shortcuts · Esc to close.</p>
       <p>The address bar always holds a link to what you're looking at (lens, selection and view); use <i>Share</i> to copy it
       or to download a picture.</p>`,
     Yields: () => `
       ${h2("y-production", "⚙️", "Yields")}
-      <p>Civilization's yields mapped onto real measures. Job-based yields count <i>residents</i> employed in an industry
-      (where workers live, not where they work). <b>Gold is GDP</b>: output per year, counted where the work is done.</p>
-      <table>${data.nation.yields.map((y) => `<tr><td class="ic" style="color:${esc(y.color)}">${glyph(y, 26)}</td><td><b style="color:${esc(y.color)}">${esc(y.label)}${y.key === "gold" ? " (GDP)" : ""}</b><br>${esc(y.description)}</td></tr>`).join("")}</table>
-      <h4>Amenities &amp; housing</h4>
-      <p>Unemployment = unemployed ÷ civilian labour force (B23025). Rent ÷ income = median gross rent × 12 ÷ median household
-      income: a rough affordability signal, not a household-level burden rate.</p>`,
-    States: () => `
-      ${h2("terrain", "🗺️", "States")}
-      <p>Click any land hex without a city to open its state. A state's numbers are the state totals and medians from the
-      same tables as the cities (${esc(data.nation.vintage)}${data.nation.gdp_vintage ? `; GDP from ${esc(data.nation.gdp_vintage)}` : ""}),
-      not the sum of its cities, so rural areas count too.</p>
-      <p><b>Ranks</b> ("#3 of 49") compare the 48 contiguous states and the District of Columbia; 1 is the largest. Alaska,
-      Hawaii and the territories are not mapped yet, so they are not ranked.</p>
-      <p>Metro areas that cross state lines (New York–Newark, Kansas City, Philadelphia…) are listed under every state they
-      touch, with their whole-metro numbers.</p>
-      ${data.states ? "" : `<p class="muted">This data build has no states.json, so state panels show names and cities only.</p>`}`,
+      <p>Civilization's yields mapped onto real measures. Job-based yields count workers in an industry (each
+      description says whether where they live or where they work). <b>Gold is GRDP</b>: output per year, counted where
+      the work is done.</p>
+      <table>${data.nation.yields.map((y) => `<tr><td class="ic" style="color:${esc(y.color)}">${glyph(y, 26)}</td><td><b style="color:${esc(y.color)}">${esc(y.label)}${y.key === "gold" ? " (GRDP)" : ""}</b><br>${esc(y.description)}</td></tr>`).join("")}</table>
+      <h4>Work &amp; housing</h4>
+      <p>Unemployment = unemployed ÷ economically active population (Regional Employment Survey). Home prices and rents
+      are the Korea Real Estate Board's indices (R-ONE), published for provinces and metropolitan cities only.</p>`,
+    Provinces: () => `
+      ${h2("terrain", "🗺️", "Provinces")}
+      <p>Click any land hex without a city to open its province. A province's numbers are the province totals from the
+      same tables as the cities (${esc(data.nation.vintage)}${data.nation.gdp_vintage ? `; GRDP from ${esc(data.nation.gdp_vintage)}` : ""}),
+      not the sum of its cities, so the gun (counties) count too.</p>
+      <p><b>Ranks</b> ("#3 of 16") compare the 16 provinces and metropolitan-level cities on the 2026 map; 1 is the largest.
+      Seoul, Busan, Daegu, Incheon, Daejeon, Ulsan and Sejong are each both a province and a city.</p>
+      ${data.states ? "" : `<p class="muted">This data build has no states.json, so province panels show names and cities only.</p>`}`,
     Terrain: () => {
       const t = data.w?.tables || resolveTables(data.world.tables);
       const hasCover = Array.isArray(data.world.cover);
@@ -62,7 +64,7 @@ export function initPedia(data) {
         COVER_ICON[x.key] ? icon(COVER_ICON[x.key], "", { size: 15 }) + " " : ""}<b>${esc(x.name)}</b></td><td>${esc(x.rule || "")}</td></tr>`;
       return `
       ${h2("terrain", "🗺️", "Terrain")}
-      <p>Each hex averages the ETOPO1 elevation samples inside it. Relief comes from the mean elevation and roughness
+      <p>Each hex averages the ETOPO 2022 elevation samples inside it. Relief comes from the mean elevation and roughness
       (standard deviation) of those samples; shading comes from elevation differences with neighbouring hexes, lit from the
       north-west.</p>
       <h4>${icon("l-forest", "🌲", { size: 16 })} Land cover</h4>
@@ -77,15 +79,15 @@ export function initPedia(data) {
       <h4>${icon("r-hydro", "💧", { size: 16 })} Water</h4>
       <table>${t.water.filter((x) => x.id > 0).map(row).join("")}</table>
       <h4>Beyond the borders</h4>
-      <p class="muted">Foreign land (Canada, Mexico, and in the Caribbean Cuba and the Bahamas) is drawn under a light fog:
-      it is shown for context and not mapped in detail.</p>`;
+      <p class="muted">Foreign land (North Korea, China and Japan) is drawn under a light fog: it is shown for context and
+      not mapped in detail. All statistics are for South Korea only.</p>`;
     },
     Lenses: () => `
       ${h2("layers", "▤", "Lenses")}
-      <p>Lenses recolour the map by one measure, built from county data (${esc(data.lenses.vintage)}). Each hex is sampled
-      at 7 points. A county covering some of them is assumed to cover that share of the hex. Small dense counties that no
-      sample hits (Manhattan, Virginia's independent cities) are added to the hex containing their centre. Income and home
-      value are averaged over the counties in a hex, weighted by population.</p>
+      <p>Lenses recolour the map by one measure, built from si-gun-gu data (${esc(data.lenses.vintage)}). Each hex is sampled
+      at 7 points. A si-gun-gu covering some of them is assumed to cover that share of the hex. Small gu that no sample hits
+      (Seoul's Jung-gu, several of Busan's) are added to the hex containing their centre. Other measures are averaged over
+      the si-gun-gu in a hex, weighted by population.</p>
       <p>The legend shows how many hexes fall at each value. Hover or drag on it to show only that range on the map.</p>
       ${(data.lenses.groups || [{ id: null, name: "" }]).map((g) => {
         const ls = data.lenses.lenses.filter((l) => !g.id || l.group === g.id);
@@ -105,7 +107,8 @@ export function initPedia(data) {
       const cats = [...new Set(r.types.map((t) => t.category || "other"))];
       return `
       ${h2("resources", "⛏️", "Resources")}
-      <p>Resources mark the country's biggest power plants, mines and oil &amp; gas fields on the tiles where they are.
+      <p>Resources mark the country's biggest power plants on the tiles where they are (KEPCO capacity, Wikidata
+      locations; solar and wind farms are not in KEPCO's per-plant tables, and there are no mines).
       Only meaningful sites are shown: each type's threshold is in its description. When zoomed out, a hex shows its
       highest-ranked resource; zoom in to see more. Press <b>R</b> to show or hide them.</p>
       ${cats.map((c) => `<h4>${esc(CATEGORY[c] || c)}</h4><table class="res-table">
