@@ -398,7 +398,7 @@ export function render(el, m, h) {
   }, () => { if (czHost.isConnected) czHost.innerHTML = citizensHtml(m, null); });
   const dHost = el.querySelector("[data-districts]");
   const typeSlot = el.querySelector("[data-ctype]");
-  Promise.all([h.loadData?.("districts"), Promise.resolve(h.loadData?.("military")).catch(() => null)]).then(([dd, mil]) => {
+  Promise.all([h.loadData?.("districts"), null]).then(([dd, mil]) => { // no military.json in koreaciv
     if (!dHost.isConnected) return;
     dHost.innerHTML = districtsHtml(m, dd ?? null, mil ?? null);
     typeSlot.innerHTML = badgeHtml(m, dd ?? null);

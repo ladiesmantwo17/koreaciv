@@ -57,18 +57,16 @@ class HexLineTest(unittest.TestCase):
 
 
 class RoadsTest(unittest.TestCase):
-    def test_classes_names_and_land_rules(self):
+    def test_classes_and_land_rules(self):
         owner = [0] * GRID.size
         foreign = GRID.index(9, 5)
         owner[foreign] = -2
         y = centre(GRID.index(0, 5))[1]
         y2 = centre(GRID.index(0, 7))[1]
         ne = {"roads": [
-            {"level": "Interstate", "type": "Major Highway", "name": "80", "expressway": 1, "scalerank": 3,
-             "lines": [[(1.0, y), (190.0, y)]]},
-            {"level": "Federal", "type": "Major Highway", "name": "30", "expressway": 0, "scalerank": 5,
-             "lines": [[(1.0, y), (60.0, y)], [(1.0, y2), (100.0, y2)]]},
-            {"level": "State", "type": "Secondary Highway", "name": "9", "expressway": 0, "scalerank": 8,
+            {"type": "Major Highway", "expressway": 1, "scalerank": 3, "lines": [[(1.0, y), (190.0, y)]]},
+            {"type": "Road", "expressway": 0, "scalerank": 5, "lines": [[(1.0, y), (60.0, y)], [(1.0, y2), (100.0, y2)]]},
+            {"type": "Unknown", "expressway": 0, "scalerank": 9,
              "lines": [[(1.0, centre(GRID.index(0, 1))[1]), (150.0, centre(GRID.index(0, 1))[1])]]},
         ]}
         roads = infra.build_roads(GRID, IdentityProj(), owner, ne)
@@ -78,16 +76,11 @@ class RoadsTest(unittest.TestCase):
             self.assertLess(a, b)
             self.assertIn(b, GRID.neighbours(a))
             self.assertNotIn(foreign, (a, b))
-            self.assertEqual(name, {0: "I-80", 1: "US 30"}[cls])
+            self.assertIsNone(name)
         row5 = [r for r in roads if GRID.col_row(r[0])[1] == 5 and GRID.col_row(r[1])[1] == 5]
-        self.assertTrue(row5 and all(r[2] == 0 for r in row5), "Interstate wins over the US route on shared links")
+        self.assertTrue(row5 and all(r[2] == 0 for r in row5), "an expressway wins over a major road on shared links")
         self.assertTrue(any(r[2] == 1 for r in roads))
-        self.assertFalse(any(GRID.col_row(r[0])[1] == 1 for r in roads), "low-rank secondary roads are left out")
-
-    def test_route_name_order(self):
-        self.assertEqual(min(["I-295", "I-95", "I-5"], key=infra._route_key), "I-5")
-        self.assertEqual(infra._route_name("Interstate", "I-5"), "I-5")
-        self.assertIsNone(infra._route_name("State", None))
+        self.assertFalse(any(GRID.col_row(r[0])[1] == 1 for r in roads), "low-rank roads are left out")
 
 
 def write_world(web, owner=None):
@@ -104,10 +97,10 @@ def good_doc():
     return {
         "version": 1, "vintage": {"roads": "v"}, "sources": ["natural_earth_roads"],
         "road_classes": infra.ROAD_CLASSES, "rail_tiers": infra.RAIL_TIERS,
-        "roads": [[min(a, b), max(a, b), 0, "I-1"]], "rail": [[min(a, b), max(a, b), 1]],
-        "ports": [{"id": "1", "name": "P", "tons": 5, "domestic": None, "foreign": 0, "imports": None, "exports": None,
-                   "rank": 1, "x": x, "y": y, "cell": a, "county": "01001", "cbsa": "10100"}],
-        "airports": [{"id": "AAA", "hub": "L", "enplanements": 10, "enplanements_prev": None, "cargo_lbs": None,
+        "roads": [[min(a, b), max(a, b), 0, None]], "rail": [[min(a, b), max(a, b), 1]],
+        "ports": [{"id": "Q1", "name": "P", "gt": 5, "calls": 2, "rank": 1, "x": x, "y": y, "cell": a,
+                   "county": "01001", "cbsa": "10100"}],
+        "airports": [{"id": "AAA", "hub": "L", "passengers": 10, "flights": 1, "cargo_t": None,
                       "x": x + 3, "y": y, "cell": a, "county": None, "cbsa": None}],
     }
 

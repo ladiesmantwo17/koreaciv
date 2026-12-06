@@ -74,11 +74,11 @@ class NaturalEarthRoads(Source):
         publisher="Natural Earth",
         homepage="https://www.naturalearthdata.com/",
         license="Public domain",
-        description="Interstates, US highways and major state roads, and main railroads, as 1:10m line work. "
-        "Shown as map art (roads and rail between hex centres), not as statistics: the road alignment dates from "
-        "Natural Earth's older releases, carries no traffic or owner data, and the rail layer holds about half of the "
-        f"real US rail network. Files are pinned to the natural-earth-vector release {TAG}.",
-        used_for=["Interstates and major highways on the map", "Railroads on the map"],
+        description="Expressways, major roads and main railways, as 1:10m line work. Shown as map art (roads and "
+        "rail between hex centres), not as statistics: the alignment dates from Natural Earth's older releases, "
+        "carries no traffic or owner data, and does not tell high-speed rail from other lines. Files are pinned to "
+        f"the natural-earth-vector release {TAG}.",
+        used_for=["Expressways and major roads on the map", "Railways on the map"],
     )
 
     FILES = ["ne_10m_roads", "ne_10m_railroads"]
@@ -94,7 +94,9 @@ class NaturalEarthRoads(Source):
         roads, rail, types = [], [], {}
         for f in load_geojson(self.raw_dir / self._path("ne_10m_roads")):
             p = f["properties"]
-            if p.get("sov_a3") != "USA" or p.get("featurecla") == "Ferry":
+            # Korean roads carry no country code: keep everything in the map window; the builder drops links
+            # into North Korea, China and Japan.
+            if p.get("featurecla") == "Ferry":
                 continue
             types[p.get("type")] = types.get(p.get("type"), 0) + 1
             if p.get("type") == "Ferry Route":
@@ -112,12 +114,12 @@ class NaturalEarthRoads(Source):
             })
         for f in load_geojson(self.raw_dir / self._path("ne_10m_railroads")):
             p = f["properties"]
-            # No country field: the bbox keeps Canadian and Mexican lines too; the builder clips to US land.
+            # No country field: the bbox keeps North Korean, Chinese and Japanese lines too; the builder clips them.
             lines = [ln for ln in geojson_lines(f["geometry"]) if bbox_intersects(ln, BBOX)]
             if lines:
                 rail.append({"scalerank": p.get("scalerank"), "category": p.get("category"),
                              "lines": [[(round(x, 4), round(y, 4)) for x, y in ln] for ln in lines]})
-        print(f"    {len(roads)} US road features ({types}), {len(rail)} rail features in the map window")
+        print(f"    {len(roads)} road features ({types}), {len(rail)} rail features in the map window")
         return {
             "vintage": f"Natural Earth {TAG} (1:10m)",
             "_files": [self._path(n) for n in self.FILES],

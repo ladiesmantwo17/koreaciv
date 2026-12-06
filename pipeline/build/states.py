@@ -114,9 +114,9 @@ def label_anchor(grid: HexGrid, owner: list[int], s: int, name: str) -> dict | N
 
 
 PCT_KEYS = ["forest", "crop", "pasture", "grass", "shrub", "wetland", "developed"]
-ENERGY_NOTE = ("Only the power plants and wind/solar/battery clusters mapped as resources, each above its type's "
-               "size threshold (e.g. gas plants of 1,500 MW or more), are counted: this is not the state's total "
-               "generating capacity.")
+ENERGY_NOTE = ("Only the power plants mapped as resources, each above its type's size threshold (e.g. coal and gas "
+               "plants of 500 MW or more) and with a Wikidata location, are counted; solar and wind are not included. "
+               "This is not the province's total generating capacity.")
 
 
 def land_shares(world: dict, s: int) -> dict | None:

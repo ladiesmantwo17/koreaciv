@@ -7,7 +7,6 @@ import { MODE_STYLE } from "../../render/art/improvements.js";
 
 const muted = (s) => `<span class="muted">${s}</span>`;
 const num = (n, d = 1) => (n == null || !Number.isFinite(n) ? "–" : compact(n));
-const sign = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±");
 
 function usd(n) {
   if (n == null || !Number.isFinite(n)) return "–";
@@ -18,34 +17,25 @@ function usd(n) {
   return `₩${int(n)}`;
 }
 
-const HUB_NAME = { L: "Large hub", M: "Medium hub", S: "Small hub", N: "Nonhub primary airport" };
-const PORT_TYPE = { coastal: "Coastal port", great_lakes: "Great Lakes port", inland: "Inland river port" };
+const HUB_NAME = { L: "Large airport (10M+ passengers)", M: "Medium airport (1M+ passengers)", S: "Small airport" };
 
 export const tips = {
   port(p, m) {
     const yr = p.year ?? "";
     const lines = [
-      `<b>${esc(p.name)}</b> ${muted(`${esc(PORT_TYPE[p.type] || "Port")}, ${esc(p.state || "")}`)}`,
-      `#${esc(p.rank)} by tonnage · <b>${num(p.tons)}</b> short tons (${esc(yr)})`,
+      `<b>${esc(p.name)}</b> ${muted(`${esc(p.name_ko || "")} · ${esc(p.state || "")}`)}`,
+      `#${esc(p.rank)} by ship tonnage · <b>${num(p.gt)}</b> gross tons of ships in and out (${esc(yr)})`,
     ];
-    if (p.foreign != null || p.domestic != null) lines.push(`Foreign ${num(p.foreign)} · domestic ${num(p.domestic)}`);
-    if (p.imports != null || p.exports != null) lines.push(`Imports ${num(p.imports)} · exports ${num(p.exports)}`);
-    lines.push(muted("USACE principal ports; placed at the port area's centre (long river ports are approximate)."));
+    if (p.calls != null) lines.push(`${int(p.calls)} ship calls`);
+    lines.push(muted("Ministry of Oceans and Fisheries (KOSIS): ship traffic, not cargo. Location: Wikidata."));
     return lines.join("<br>");
   },
   airport(a) {
-    const lines = [`<b>${esc(a.id)} · ${esc(a.name)}</b> ${muted(esc([a.city, a.state].filter(Boolean).join(", ")))}`];
-    lines.push(a.hub ? esc(HUB_NAME[a.hub] || a.hub) : "All-cargo airport (not a primary passenger airport)");
-    if (a.enplanements != null) {
-      let ch = "";
-      if (a.enplanements_prev > 0) {
-        const r = a.enplanements / a.enplanements_prev - 1;
-        ch = ` (${sign(r)}${Math.abs(r * 100).toFixed(1)}% on ${a.year - 1})`;
-      }
-      lines.push(`<b>${num(a.enplanements)}</b> boardings in ${esc(a.year)}${ch}`);
-    }
-    if (a.cargo_lbs != null) lines.push(`All-cargo landed weight ${num(a.cargo_lbs)} lb`);
-    lines.push(muted("FAA CY enplanements and all-cargo data."));
+    const lines = [`<b>${esc(a.id)} · ${esc(a.name)}</b> ${muted(esc([a.name_ko, a.state].filter(Boolean).join(" · ")))}`];
+    if (a.hub) lines.push(esc(HUB_NAME[a.hub] || a.hub));
+    if (a.passengers != null) lines.push(`<b>${num(a.passengers)}</b> passengers (arriving and departing) in ${esc(a.year)}`);
+    if (a.flights != null) lines.push(`${int(a.flights)} flights · ${a.cargo_t != null ? `${num(a.cargo_t)} t of cargo` : ""}`);
+    lines.push(muted("Airport statistics via KOSIS. Location: Wikidata."));
     return lines.join("<br>");
   },
   fort(f, m) {
@@ -73,19 +63,12 @@ export const tips = {
     const k = WONDER_KINDS[x.kind]?.name || "Wonder";
     const rule = m.data.wonders?.rules?.find((r) => r.id === x.rule);
     const mt = x.metrics || {};
-    const lines = [`<b>${esc(x.name)}</b> ${muted(esc([x.state].filter(Boolean).join("")))}`];
-    if (x.kind === "university") {
-      lines.push(`${esc(k)} · #${esc(x.rank)} by research spending`);
-      if (mt.rd_usd != null) lines.push(`R&amp;D ${usd(mt.rd_usd)} (FY${esc(mt.year)})${mt.federal_usd != null ? `, ${pct(mt.federal_usd / mt.rd_usd, 0)} federal` : ""}`);
-      if (mt.enrollment != null) lines.push(`${int(mt.enrollment)} students (12-month headcount, ${esc(mt.enrollment_year)})`);
-    } else if (x.curated) {
-      lines.push(`${esc(k)} · hand-picked (curated, not ranked by data)`);
-      if (mt.visits != null) lines.push(`${num(mt.visits)} recreation visits (${esc(mt.year)})`);
-      if (mt.designated) lines.push(`National Historic Landmark since ${esc(mt.designated)}`);
+    const lines = [`<b>${esc(x.name)}</b> ${muted(esc([x.name_ko, x.state].filter(Boolean).join(" · ")))}`];
+    if (x.rule === "world_heritage") {
+      lines.push(`${esc(k)} · UNESCO World Heritage${mt.inscribed ? `, inscribed ${esc(mt.inscribed)}` : ""}`);
     } else {
-      lines.push(`${esc(k)} · #${esc(x.rank)} by visits${mt.unit_type ? ` among ${esc(mt.unit_type === "National Park" ? "National Parks" : "other park units")}` : ""}`);
-      if (mt.visits != null) lines.push(`<b>${num(mt.visits)}</b> recreation visits (${esc(mt.year)})${mt.visits_of ? ` ${muted(`(${esc(mt.visits_of)})`)}` : ""}`);
-      if (mt.area_km2 != null) lines.push(`${int(mt.area_km2)} km²`);
+      lines.push(`${esc(k)} · #${esc(x.rank)} by visitors among national parks`);
+      if (mt.visits != null) lines.push(`<b>${num(mt.visits)}</b> visitors (${esc(mt.year)})`);
     }
     if (rule?.text) lines.push(muted(esc(rule.text)));
     return lines.join("<br>");

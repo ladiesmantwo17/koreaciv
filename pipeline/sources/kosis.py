@@ -77,12 +77,14 @@ def number(s) -> float | None:
         return None
 
 
-def fetch_table(src: Source, rel: str, org: str, tbl: str, prd_se: str, period: str, force: bool = False, **objs) -> None:
-    """Download one KOSIS table slice to data/raw/<source>/<rel> (unless cached) and make sure it holds rows."""
+def fetch_table(src: Source, rel: str, org: str, tbl: str, prd_se: str, period: str, force: bool = False,
+                end: str | None = None, **objs) -> None:
+    """Download one KOSIS table slice (period, or period..end) to data/raw/<source>/<rel> (unless cached) and make sure
+    it holds rows."""
     if (src.raw_dir / rel).exists() and not force:
         return
     params = {"method": "getList", "apiKey": env.get("KOSIS_API_KEY"), "format": "json", "jsonVD": "Y",
-              "orgId": org, "tblId": tbl, "prdSe": prd_se, "startPrdDe": period, "endPrdDe": period, **objs}
+              "orgId": org, "tblId": tbl, "prdSe": prd_se, "startPrdDe": period, "endPrdDe": end or period, **objs}
     path = src.download(DATA_URL + "?" + urllib.parse.urlencode(params), rel, force=force)
     try:
         rows = json.loads(path.read_text(encoding="utf-8"))
@@ -446,3 +448,128 @@ class KosisCitizens(Source):
                 "occupation_period": f"{LABOUR_PERIOD[:4]} H{int(LABOUR_PERIOD[4:])}", "census_year": CENSUS_YEAR,
                 "_files": [self.OCCUPATION, self.SEJONG, self.COMMUTE, self.EDUCATION, self.HOUSEHOLDS],
                 "occupation": list(occ.values()), "census": list(census.values())}
+
+
+# ------------------------------------------------------------------------------------------- Phase 5: map layers
+TRANSPORT_YEAR = 2025  # airports and ports: the sum of the year's 12 monthly rows (the tables label months as "Y")
+POWER_YEAR = 2025
+PARKS_YEAR = 2025
+DISASTER_YEARS = (2020, 2024)
+POWER_TABLES = {  # KEPCO "plant changes" tables (capacity in kW per plant and unit, end of year) → fuel
+    "nuclear": "TX_38803_A013", "steam": "TX_38803_A011", "gas": "TX_38803_A025", "hydro": "TX_38803_A010A"}
+
+
+class KosisTransport(Source):
+    info = info(
+        "kosis_transport", "Airport traffic and ship arrivals by port", "Korea Airports Corporation; Ministry of "
+        "Oceans and Fisheries", "381/DT_920005_B001, 146/DT_MLTM_1298",
+        f"Flights, passengers and cargo (tonnes) by airport, and ship calls and gross tonnage of ships entering and "
+        f"leaving each trade port, summed over the 12 months of {TRANSPORT_YEAR}. Port figures measure ships (GT), not "
+        f"cargo.",
+        ["Airports and ports on the map"])
+    AIRPORTS, PORTS = f"airports_{TRANSPORT_YEAR}.json", f"ports_{TRANSPORT_YEAR}.json"
+
+    def fetch(self, force=False):
+        y = TRANSPORT_YEAR
+        fetch_table(self, self.AIRPORTS, "381", "DT_920005_B001", "Y", f"{y}01", force, end=f"{y}12", itmId="ALL",
+                    objL1="ALL", objL2="B01")
+        fetch_table(self, self.PORTS, "146", "DT_MLTM_1298", "Y", f"{y}01", force, end=f"{y}12", itmId="ALL",
+                    objL1="ALL", objL2="ALL", objL3="13102114670C.0001", objL4="13102114670D.0001")
+
+    def process(self):
+        airports: dict[str, dict] = {}
+        months: dict[str, set] = {}
+        key = {"운항": "flights", "여객": "passengers", "화물": "cargo_t"}
+        for r in load(self, self.AIRPORTS):
+            if r["C1_NM"] == "합계":
+                continue
+            a = airports.setdefault(r["C1_NM"], {"name_ko": r["C1_NM"], "flights": 0, "passengers": 0, "cargo_t": 0})
+            a[key[r["ITM_NM"]]] += number(r["DT"]) or 0
+            months.setdefault(r["C1_NM"], set()).add(r["PRD_DE"])
+        ports: dict[str, dict] = {}
+        for r in load(self, self.PORTS):
+            if r["C1_NM"] in ("총계", "기타"):
+                continue
+            p = ports.setdefault(r["C1_NM"], {"name_ko": r["C1_NM"], "calls": 0, "gt": 0})
+            p["calls" if r["ITM_NM"] == "척수" else "gt"] += number(r["DT"]) or 0  # entering + leaving
+        for d in (airports, ports):
+            for v in d.values():
+                for k in v:
+                    if k != "name_ko":
+                        v[k] = round(v[k])
+        return {"vintage": f"Airport statistics and ship arrivals, {TRANSPORT_YEAR} (12 months)", "year": TRANSPORT_YEAR,
+                "airports": sorted(airports.values(), key=lambda a: -a["passengers"]),
+                "airport_months": {k: len(v) for k, v in months.items()},
+                "ports": sorted(ports.values(), key=lambda p: -p["gt"]), "_files": [self.AIRPORTS, self.PORTS]}
+
+
+class KosisPower(Source):
+    info = info(
+        "kosis_power", "Power plants by capacity (발전소 증감추이)", "Korea Electric Power Corporation (KEPCO)",
+        ", ".join(f"388/{t}" for t in POWER_TABLES.values()),
+        f"Installed capacity (kW) of every nuclear, steam (coal and oil), combined-cycle and internal-combustion "
+        f"(gas and diesel), and hydro and pumped-storage plant at the end of {POWER_YEAR}. Solar and wind farms are not "
+        f"in these tables.",
+        ["Power plants on the map", "Energy advisor"])
+
+    def fetch(self, force=False):
+        for fuel, tbl in POWER_TABLES.items():
+            fetch_table(self, f"{fuel}_{POWER_YEAR}.json", "388", tbl, "Y", str(POWER_YEAR), force, itmId="ALL",
+                        objL1="ALL")
+
+    def process(self):
+        plants = []
+        for fuel, tbl in POWER_TABLES.items():
+            rows = load(self, f"{fuel}_{POWER_YEAR}.json")
+            # Rows are groups ("계통", "도서", "양수"…), plants and units ("고리" then "고리#1"…), nested by code
+            # prefix. Keep plants: rows that are not units ('#') and have no non-unit row below them.
+            codes = [(r["C1"], "#" in r["C1_NM"]) for r in rows]
+            for r in rows:
+                name = r["C1_NM"].strip()
+                if "#" in name or name in ("합계", "계", "총계") or any(
+                        c != r["C1"] and c.startswith(r["C1"]) and not unit for c, unit in codes):
+                    continue
+                kw = number(r["DT"])
+                plants.append({"fuel": fuel, "name_ko": name, "mw": None if kw is None else round(kw / 1000, 1),
+                               "units": sum(1 for u in rows if u["C1_NM"].startswith(name + "#") and (number(u["DT"]) or 0) > 0)})
+        return {"vintage": f"KEPCO power plant capacity, end of {POWER_YEAR}", "year": POWER_YEAR, "plants": plants,
+                "_files": [f"{f}_{POWER_YEAR}.json" for f in POWER_TABLES]}
+
+
+class KosisParks(Source):
+    info = info(
+        "kosis_parks", "National park visitors (국립공원 탐방객)", "Korea National Park Service", "355/TX_35501_A042",
+        f"Visitors to each national park in {PARKS_YEAR}.", ["National park wonders"])
+    FILE = f"parks_{PARKS_YEAR}.json"
+
+    def fetch(self, force=False):
+        fetch_table(self, self.FILE, "355", "TX_35501_A042", "Y", str(PARKS_YEAR), force, itmId="ALL", objL1="ALL")
+
+    def process(self):
+        parks = [{"name_ko": r["C1_NM"].strip(), "visits": None if number(r["DT"]) is None else round(number(r["DT"]))}
+                 for r in load(self, self.FILE) if r["C1_NM"].strip() != "총계"]
+        total = next((number(r["DT"]) for r in load(self, self.FILE) if r["C1_NM"].strip() == "총계"), None)
+        return {"vintage": f"National park visitors {PARKS_YEAR}", "year": PARKS_YEAR, "parks": parks,
+                "total": total, "_files": [self.FILE]}
+
+
+class KosisDisasters(Source):
+    info = info(
+        "kosis_disasters", "Natural disaster damage by province (자연재해 피해현황)", "Ministry of the Interior and "
+        "Safety", "101/DT_1YL202106E",
+        f"Damage from natural disasters (typhoons, heavy rain, heavy snow, strong wind…) by province, "
+        f"{DISASTER_YEARS[0]}–{DISASTER_YEARS[1]}, in thousand won (current prices).", ["Disasters in the Culture advisor"])
+    FILE = f"disasters_{DISASTER_YEARS[0]}_{DISASTER_YEARS[1]}.json"
+
+    def fetch(self, force=False):
+        fetch_table(self, self.FILE, "101", "DT_1YL202106E", "Y", str(DISASTER_YEARS[0]), force,
+                    end=str(DISASTER_YEARS[1]), itmId="ALL", objL1="ALL")
+
+    def process(self):
+        by: dict[str, dict] = {}
+        for r in load(self, self.FILE):
+            v = number(r["DT"])
+            by.setdefault(r["C1_NM"].strip(), {})[r["PRD_DE"]] = None if v is None else round(v * 1000)  # won
+        nation = by.pop("총계", {})
+        return {"vintage": f"Natural disaster damage {DISASTER_YEARS[0]}–{DISASTER_YEARS[1]}", "years": list(DISASTER_YEARS),
+                "provinces": by, "national": nation, "_files": [self.FILE]}

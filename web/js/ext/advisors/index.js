@@ -13,12 +13,14 @@ import { frameNation } from "./core/frame.js";
 import { esc, el } from "./core/util.js";
 import { icon } from "../../ui/icon.js";
 
-// Energy & Resources, Commerce and Culture return in Phase 5 with the Korean map layers (power plants, trade routes,
-// wonders); the Military advisor was dropped with the military layer.
+// The Military advisor was dropped with the military layer.
 export const ADVISORS = [
   { id: "economy", name: "Economy", role: "Treasurer", color: "#c9a43a", dark: "#3a2c08", blurb: "Who makes what: GRDP by industry and the cities that lead it.", load: () => import("./views/economy.js") },
   { id: "people", name: "People", role: "Keeper of the Registry", color: "#c46a4f", dark: "#3a140c", blurb: "Where people live, where they are moving, how old, and how many children are born.", load: () => import("./views/people.js") },
   { id: "prosperity", name: "Prosperity & Housing", role: "Steward of the Hearth", color: "#3f9c82", dark: "#082a22", blurb: "Wages, home prices and rents, and who owns their home.", load: () => import("./views/prosperity.js") },
+  { id: "energy", name: "Energy", role: "Minister of Power", color: "#d98a2b", dark: "#3a1f08", blurb: "Where the power comes from: nuclear, coal, gas and hydro plants.", load: () => import("./views/energy.js") },
+  { id: "commerce", name: "Commerce", role: "Master of Trade", color: "#2fa4b8", dark: "#062630", blurb: "The busiest ports and airports, and the roads and railways between them.", load: () => import("./views/commerce.js") },
+  { id: "culture", name: "Culture", role: "Keeper of Wonders", color: "#c25b9a", dark: "#2e0c22", blurb: "National parks, World Heritage sites, and the disasters provinces endure.", load: () => import("./views/culture.js") },
   { id: "knowledge", name: "Knowledge", role: "Royal Scholar", color: "#4a86d6", dark: "#0a1c3a", blurb: "University graduates and the science workforce.", load: () => import("./views/knowledge.js") },
   { id: "land", name: "Land", role: "Surveyor General", color: "#6e9a3c", dark: "#18280a", blurb: "Forest, farmland and city: what covers the country.", load: () => import("./views/land.js") },
   { id: "explorer", name: "Explorer", role: "Cartographer", color: "#9a7bc9", dark: "#1e1236", blurb: "Slice and dice every number: any level, any columns, any chart.", load: () => import("./views/explorer.js") },
@@ -27,8 +29,8 @@ const byId = new Map(ADVISORS.map((a) => [a.id, a]));
 // The council picker groups its advisors (any advisor not listed here is added to the last group).
 const COUNCIL = (() => {
   const g = [
-    { label: "Wealth and work", ids: ["economy", "prosperity"] },
-    { label: "People and land", ids: ["people", "knowledge", "land"] },
+    { label: "Wealth and work", ids: ["economy", "prosperity", "commerce", "energy"] },
+    { label: "People and land", ids: ["people", "knowledge", "culture", "land"] },
     { label: "Your own questions", ids: ["explorer"] },
   ];
   const listed = new Set(g.flatMap((x) => x.ids));

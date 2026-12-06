@@ -255,10 +255,10 @@ function inkStroke(g, upx, wPx = 1.1, col = "rgba(28,20,10,.9)") {
 
 // --- ports ----------------------------------------------------------------------------------------------------------
 
-/** 0: 100M+ short tons, 1: 25–100M, 2: under 25M (the research's tonnage tiers). */
+/** 0: 300M+ gross tons of ships in and out a year, 1: 80–300M, 2: under 80M (infrastructure.json ports `gt`). */
 export function portTier(p) {
-  const t = p?.tons;
-  return t == null ? 2 : t >= 1e8 ? 0 : t >= 2.5e7 ? 1 : 2;
+  const t = p?.gt;
+  return t == null ? 2 : t >= 3e8 ? 0 : t >= 8e7 ? 1 : 2;
 }
 
 /**
@@ -366,7 +366,7 @@ function paintPort(g, upx, tier, river) {
 // --- airports -------------------------------------------------------------------------------------------------------
 
 const HUB_ORDER = { L: 0, M: 1, S: 2, N: 3 };
-/** 0 large hub … 3 nonhub, 4 cargo-only (no FAA hub class). */
+/** 0 large (10M+ passengers) … 2 small (infrastructure.json `hub`), 4 without a tier. */
 export const airportTier = (a) => (a?.hub && HUB_ORDER[a.hub] != null ? HUB_ORDER[a.hub] : 4);
 
 /**
