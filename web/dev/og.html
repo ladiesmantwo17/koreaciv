@@ -1,0 +1,95 @@
+<!doctype html>
+<!-- The Korean link-preview card (1200×630). Serve web/ (`uv run python -m pipeline serve`), open /dev/og.html and
+     screenshot the window at 1200×630, e.g.
+       chrome --headless=new --hide-scrollbars --window-size=1200,630 --virtual-time-budget=30000
+              --screenshot=web/i18n/og-image.png http://127.0.0.1:8765/dev/og.html
+     The map is the app's own share render (in the iframe underneath); the numbers come from web/data. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>koreaciv og card</title>
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body { position: relative; background: radial-gradient(ellipse at 30% 40%, #13263a 0%, #0a1420 55%, #05090f 100%);
+         font-family: "Malgun Gothic", "Noto Sans KR", sans-serif; color: #f3e6c4; }
+  #app, #map { position: absolute; left: 460px; top: 0; width: 740px; height: 630px; border: 0; }
+  #app { z-index: 0; }
+  #map { z-index: 1; }
+  /* the dark title side, into which the map sinks; a faint gold glow behind the title */
+  #fade { position: absolute; z-index: 2; left: 0; top: 0; width: 720px; height: 630px;
+          background: radial-gradient(ellipse 420px 300px at 250px 230px, rgba(201,164,92,.10), rgba(201,164,92,0)),
+                      linear-gradient(90deg, #0a1420 0, #0a1420 460px, rgba(10,20,32,.8) 550px, rgba(10,20,32,0) 720px); }
+  #glow { position: absolute; z-index: 2; inset: 0;
+          background: radial-gradient(ellipse at 78% 50%, rgba(0,0,0,0) 45%, rgba(5,9,15,.55) 100%); }
+  .frame { position: absolute; z-index: 4; pointer-events: none; }
+  .frame.outer { inset: 10px; border: 2px solid #c9a45c; }
+  .frame.inner { inset: 17px; border: 1px solid rgba(236,208,142,.35); }
+  .corner { position: absolute; z-index: 5; width: 14px; height: 14px; background: #ecd08e; transform: rotate(45deg);
+            box-shadow: 0 0 0 3px #0a1420, 0 0 0 4px #c9a45c; }
+  #panel { position: absolute; z-index: 3; left: 64px; top: 0; bottom: 0; width: 520px;
+           display: flex; flex-direction: column; justify-content: center; }
+  .kicker { display: flex; align-items: center; gap: 14px; font-size: 15px; letter-spacing: 6px; color: #c9a45c; }
+  .kicker svg { width: 46px; height: 46px; filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+  h1 { margin: 18px 0 0; font-family: "HANBatangB", "HANBatang", "Batang", "Nanum Myeongjo", serif; font-weight: 700;
+       font-size: 104px; line-height: 1; letter-spacing: 6px; white-space: nowrap;
+       background: linear-gradient(180deg, #fff4cf 0%, #ecd08e 45%, #b98a3c 100%); -webkit-background-clip: text;
+       background-clip: text; color: transparent; filter: drop-shadow(0 4px 14px rgba(201,164,92,.35)) drop-shadow(0 2px 2px rgba(0,0,0,.8)); }
+  .sub { margin-top: 18px; font-family: "HANBatang", "Batang", serif; font-size: 29px; color: #f3e6c4; letter-spacing: 2px;
+         text-shadow: 0 2px 6px rgba(0,0,0,.7); }
+  .rule { display: flex; align-items: center; gap: 12px; margin: 26px 0 24px; width: 430px; }
+  .rule i { flex: 1; height: 1px; background: linear-gradient(90deg, rgba(201,164,92,0), #c9a45c); }
+  .rule i:last-child { background: linear-gradient(90deg, #c9a45c, rgba(201,164,92,0)); }
+  .rule b { width: 9px; height: 9px; background: #ecd08e; transform: rotate(45deg); }
+  .stats { display: grid; grid-template-columns: repeat(4, auto); gap: 0 30px; justify-content: start; }
+  .stat .v { font-family: "HANBatangB", "Batang", serif; font-size: 31px; color: #ecd08e; white-space: nowrap;
+             text-shadow: 0 2px 6px rgba(0,0,0,.7); }
+  .stat .l { margin-top: 4px; font-size: 14px; letter-spacing: 3px; color: #b9ab88; }
+  .credit { margin-top: 34px; font-size: 13px; letter-spacing: 1px; color: #8f8468; }
+</style>
+</head>
+<body>
+<iframe id="app" src="../index.html?lang=ko"></iframe>
+<canvas id="map" width="1480" height="1260"></canvas>
+<div id="fade"></div>
+<div id="glow"></div>
+<div class="frame outer"></div>
+<div class="frame inner"></div>
+<div class="corner" style="left:4px;top:4px"></div>
+<div class="corner" style="right:4px;top:4px"></div>
+<div class="corner" style="left:4px;bottom:4px"></div>
+<div class="corner" style="right:4px;bottom:4px"></div>
+<div id="panel">
+  <div class="kicker">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#120d06"/><circle cx="32" cy="32" r="29" fill="#c9a45c"/><circle cx="32" cy="32" r="24" fill="#2a4d8f"/><path fill="#f8f0d8" d="M32 14l4.9 11.3 12.2 1.1-9.3 8.1 2.8 12-10.6-6.4-10.6 6.4 2.8-12-9.3-8.1 12.2-1.1z"/></svg>
+    <span>KOREACIV · 문명 지도</span>
+  </div>
+  <h1>대한민국</h1>
+  <div class="sub">실제 데이터로 세운 한 나라의 문명</div>
+  <div class="rule"><i></i><b></b><i></i></div>
+  <div class="stats" id="stats"></div>
+  <div class="credit">KOSIS · SGIS · 한국부동산원 · ESA WorldCover · NOAA 공공 데이터</div>
+</div>
+<script type="module">
+  const get = (n) => fetch(`../data/${n}.json`).then((r) => r.json());
+  const [nation, cities, wonders] = await Promise.all([get("nation"), get("cities"), get("wonders")]);
+  const n = nation.nation;
+  const fmt = (x) => Math.round(x).toLocaleString("ko-KR");
+  const stats = [
+    [`${fmt(n.population / 1e4)}만`, "국민"],
+    [`${fmt(n.gdp / 1e12)}조 원`, "경제 규모"],
+    [`${cities.length}`, "도시"],
+    [`${wonders.wonders.length}`, "불가사의"],
+  ];
+  document.getElementById("stats").innerHTML = stats.map(([v, l]) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+
+  // Wait for the app in the iframe, give it time to draw, then copy its share render onto the card.
+  const frame = document.getElementById("app");
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let app = null;
+  for (let i = 0; i < 200 && !app?.shareInfo; i++) { await sleep(100); app = frame.contentWindow.__app; }
+  await sleep(4000);
+  const cv = document.getElementById("map");
+  app.shareInfo().renderMap(cv, cv.width, cv.height);
+</script>
+</body>
+</html>

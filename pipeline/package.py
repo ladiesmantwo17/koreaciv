@@ -134,6 +134,8 @@ def cmd_package() -> None:
         text = idx.read_text(encoding="utf-8").replace(PLACEHOLDER, f"{SITE_URL}{name}/")
         if lang == "ko":
             text = translate_index(text, table)
+            # The Korean link-preview card (made with web/dev/og.html) replaces the default one.
+            shutil.copy2(WEB / "i18n" / "og-image.png", site / "og-image.png")
         idx.write_text(text, encoding="utf-8")
         # 2. The source code, served next to the site.
         src_size = _zip(site / SOURCE_ZIP, src_files, ROOT, NAME)
