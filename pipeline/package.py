@@ -24,6 +24,37 @@ from .core.paths import ROOT, WEB
 NAME = "koreaciv"
 LANGS = ("en", "ko")
 DIST = ROOT / "dist"
+# Where dist/ is served (GitHub Pages). Each site lives at SITE_URL + "koreaciv-<lang>/"; the social tags in index.html
+# need that absolute address, so the YOUR-SITE placeholder is filled in per site here.
+SITE_URL = "https://ladiesmantwo17.github.io/koreaciv/"
+PLACEHOLDER = "https://YOUR-SITE/koreaciv/"
+# dist/index.html: the root of the served folder, linking to the two sites.
+ROOT_PAGE = """<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>koreaciv</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #131e2a; color: #f8f0d8;
+           font-family: system-ui, sans-serif; }
+    main { text-align: center; padding: 2rem; }
+    h1 { color: #c9a45c; letter-spacing: .05em; }
+    a { display: inline-block; margin: .5rem; padding: .8rem 1.6rem; border: 1px solid #c9a45c; border-radius: 6px;
+        color: #f8f0d8; text-decoration: none; }
+    a:hover { background: #c9a45c; color: #131e2a; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>koreaciv</h1>
+    <p>대한민국을 전략 게임 지도로 &middot; South Korea as a strategy-game map</p>
+    <a href="koreaciv-ko/" lang="ko">한국어</a>
+    <a href="koreaciv-en/" lang="en">English</a>
+  </main>
+</body>
+</html>
+"""
 SOURCE_ZIP = f"{NAME}-source.zip"
 
 # What goes into the source zip (relative to ROOT). Downloads, caches and build output are left out: anyone can
@@ -99,9 +130,11 @@ def cmd_package() -> None:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, dst)
             n_site += 1
+        idx = site / "index.html"
+        text = idx.read_text(encoding="utf-8").replace(PLACEHOLDER, f"{SITE_URL}{name}/")
         if lang == "ko":
-            idx = site / "index.html"
-            idx.write_text(translate_index(idx.read_text(encoding="utf-8"), table), encoding="utf-8")
+            text = translate_index(text, table)
+        idx.write_text(text, encoding="utf-8")
         # 2. The source code, served next to the site.
         src_size = _zip(site / SOURCE_ZIP, src_files, ROOT, NAME)
         # 3. The whole site as one zip, for uploading.
@@ -109,3 +142,4 @@ def cmd_package() -> None:
         site_size = _zip(bundle, _files(site, ["."]), site, name)
         print(f"{bundle.name}  ({mb(site_size)})  ← upload this: it unzips to {name}/ ({n_site} site files + {SOURCE_ZIP})")
     print(f"  {SOURCE_ZIP}: {len(src_files)} files, {mb(src_size)}")
+    (DIST / "index.html").write_text(ROOT_PAGE, encoding="utf-8")

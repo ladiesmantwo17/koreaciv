@@ -1,98 +1,85 @@
-> **koreaciv** is a Korean adaptation of Andrej Karpathy's [usaciv](https://karpathy.ai/usaciv) (MIT). It is a work in progress: the text below still describes the original US version and will be rewritten as the Korean version is built. Statistics will come from KOSIS; put your key in `.env` (see `.env.example`).
+# koreaciv: South Korea as a strategy game, built from real data
 
-# usaciv: the United States as a strategy game, built from real data
+**대한민국을 전략 게임 지도처럼 그린 시각화입니다.** 육각형 지형, 산출량 배너가 달린 도시, 렌즈와 자원까지 모두
+공공 데이터(KOSIS, SGIS, 한국부동산원, ESA WorldCover, NOAA)로 만들었습니다.
 
-**Live: [karpathy.ai/usaciv](https://karpathy.ai/usaciv)** · Source code:
-[usaciv-source.zip](https://karpathy.ai/usaciv/usaciv-source.zip) (also linked from the in-app help, `?`)
+**Live:** [한국어](https://ladiesmantwo17.github.io/koreaciv/koreaciv-ko/) ·
+[English](https://ladiesmantwo17.github.io/koreaciv/koreaciv-en/)
 
-![The lower 48 drawn as a 4X strategy map: painted hex terrain, rivers, state names and bronze city banners](docs/images/hero.jpg)
+koreaciv is a Korean adaptation of Andrej Karpathy's [usaciv](https://karpathy.ai/usaciv) (MIT), made for learning
+and fun.
 
-A visualizer (not a game) that draws the **real** United States like a turn-based strategy map. Hex terrain comes
-from elevation and land-cover data. Cities have yield banners built from GDP and job counts. Resources are real
-power plants, mines and shale plays. Roads, railroads, ports, forts and wonders sit on the tiles. There are lenses,
-a City View with citizens and districts, and a council of Advisors for slicing the data. Every number traces back
-to a public source in the in-app **Almanac**.
+![South Korea drawn as a 4X strategy map: hex terrain, province names and city banners with yields](docs/images/hero.png)
 
-It is a static site: plain ES modules and Canvas 2D, with no framework, no npm and no build step. The data is built
-by a small Python pipeline that uses only the standard library, from public downloads that need no API keys.
+A visualizer (not a game) that draws the **real** South Korea like a turn-based strategy map. Hex terrain comes from
+elevation and land-cover data. Cities have yield banners built from GRDP and job counts. Resources are real power
+plants. Roads, railways, ports, airports and wonders sit on the tiles. There are lenses, a City View with citizens and
+districts, and a council of Advisors for slicing the data. Every number traces back to a public source in the in-app
+**Almanac**.
 
-<table>
-  <tr>
-    <td><img src="docs/images/east-coast.jpg" alt="The Northeast at mid zoom: Interstates and railroads between city tiles, ports, universities and the city banners of New York, Philadelphia, Baltimore and Washington"></td>
-    <td><img src="docs/images/california.jpg" alt="Central California up close: the snowy Sierra, Central Valley farmland and the coast from San Luis Obispo to Los Angeles"></td>
-  </tr>
-  <tr>
-    <td><img src="docs/images/rockies.jpg" alt="The Rockies and the Colorado Plateau: snow-capped ranges, mesas, the Great Basin, Denver and Salt Lake City"></td>
-    <td><img src="docs/images/lens-income.jpg" alt="The income lens: every county coloured by median household income"></td>
-  </tr>
-</table>
+It is a static site: plain ES modules and Canvas 2D, with no framework, no npm and no build step. The data is built by
+a small Python pipeline that uses the standard library, plus rasterio and numpy for the elevation and land-cover
+rasters.
+
+![The extinction-risk lens: every hex coloured by the regional extinction risk index](docs/images/lens-extinction.png)
 
 ## What's in it
 
-- **The map.** Painted hex terrain: forests, crop patchwork, wooded hills, snowy ranges, Great Basin ranges and
-  playas, Colorado Plateau mesas, marsh and suburbs. Coasts and lakes are smoothed. There are rivers and state
-  colours. Cities grow from villages into skylines across several hexes. All art is drawn in code.
-- **Yields.** The top bar and the city banners show Food, Production, Gold, Science and Culture. Gold is GDP from BEA.
-  The others are job counts by industry from the ACS. Click a yield for a report with leaderboards.
-- **Tile improvements.** Interstates and major highways, railroads, the principal ports (ranked by tonnage) and the
-  busiest airports. Turn them on and off from the **Map** menu.
-- **Military.** DoD installations are drawn as forts, one glyph per service, and the largest ranges as restricted
-  ground. The Military advisor has troops and defense dollars by state.
-- **Wonders.** 52 wonders, each chosen by a published rule: the most-visited national parks, the R1 universities
-  with the most R&D, and a set of landmarks.
-- **Trade routes.** The largest interstate freight flows between metro areas (FAF5) are drawn as caravan arcs.
-- **Lenses.** Colour every county by income, degrees, poverty, growth, broadband, homeownership, land cover, faith,
-  wellbeing, disasters, veterans and more. The legend is a histogram you can brush, and it states the caveats.
+- **The map.** 5 km hexes over South Korea: forest, farmland, hills, mountains, wetland and cities. North Korea and
+  Japan are drawn as fogged foreign land; statistics cover South Korea only. All art is drawn in code.
+- **Yields.** The top bar and the city banners show Food, Production, Gold, Science and Culture. Gold is GRDP. The
+  others are job counts by industry. Click a yield for a report with leaderboards.
+- **Cities and provinces.** 85 cities and 16 provinces (Gwangju and Jeonnam are merged into one province, as in the
+  source data). Si-gun-gu (230 units) drive the lenses.
+- **Tile improvements.** Expressways, major roads and railways, the principal ports (ranked by ship gross tonnage) and
+  the busiest airports. Turn them on and off from the **Map** menu.
+- **Resources and wonders.** 46 power plants (87.8 GW, nuclear, coal, gas and hydro) placed from Wikidata, 22
+  national parks and 17 World Heritage sites.
+- **Lenses.** 16 lenses: density, growth, median age, ageing, extinction risk, fertility, foreign residents, wages,
+  GRDP per person, unemployment, homeownership, home-price change, university graduates, forest, farmland and
+  developed land. The legend is a histogram you can brush, and it states the caveats.
 - **City View.** Click a city:
-  - Its **citizens** appear as rows of little figures by occupation, age, commute, education and origin, so
-    San Jose's row looks different from Elkhart's.
-  - Its **districts** come from real industry specialisation (BLS QCEW location quotients): Campus, Commercial hub,
-    Industrial zone, Harbor, Theater square, Aerodrome and others. It gets a city-type badge such as
-    "Tech city" or "Motor city".
-  - It also shows GDP by industry, the workforce, resource sites, peer cities and the metro's hexes on the map.
-- **Advisors.** Docked dashboards for Energy & Resources, Economy, People, Prosperity & Housing, Knowledge, Land,
-  Military, Commerce and Culture, each linked both ways with the map. The **Explorer** turns any column of
-  states, metros or 3,100+ counties into a table and a scatter plot, and highlights your selection on the map.
-- **Sharing and navigation.**
-  - Every view has a link (the URL hash holds it), and share images are rendered off-screen.
-  - Search with `/`; press `?` for keyboard help.
-  - Works on phones.
-- **Art gallery** at `/dev/art.html`: every terrain, city, water, icon, banner and map-layer specimen at four zoom
-  levels, for working on the art.
+  - Its **citizens** appear as rows of little figures by occupation, age, commute, education and household type.
+  - Its **districts** come from real industry specialisation (SGIS establishment census, location quotients), with a
+    city-type badge.
+  - Seoul and the other metropolitan cities get a tile map with one hex per gu.
+- **Advisors.** Docked dashboards for Economy, People, Prosperity & Housing, Energy, Commerce, Culture, Knowledge and
+  Land, each linked both ways with the map. The **Explorer** turns any column of provinces, cities or si-gun-gu into
+  a table and a scatter plot, and highlights your selection on the map.
+- **Two languages.** An English site and a Korean site, built from one codebase.
+- **Sharing and navigation.** Every view has a link (the URL hash holds it). Search with `/`; press `?` for keyboard
+  help. Works on phones.
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/), which fetches a suitable Python for you (3.11+). Nothing else needs
-installing.
+You need [uv](https://docs.astral.sh/uv/), which fetches a suitable Python for you (3.11+).
 
 ```bash
 uv run python -m pipeline serve        # http://127.0.0.1:8765
 ```
 
-The built data (`web/data/`, about 6 MB) is included, so that is all it takes to run it. `web/` is a self-contained
-static site that you can upload to any static host (Netlify, S3, GitHub Pages…).
+The built data (`web/data/`) is included, so that is all it takes to run it. Locally, `?lang=ko` or `?lang=en` picks
+the language.
 
-To make a deploy package:
+To make the deploy packages:
 
 ```bash
-uv run python -m pipeline package      # → koreaciv-en.zip and koreaciv-ko.zip: one file per language
+uv run python -m pipeline package      # → koreaciv-en.zip and koreaciv-ko.zip, and dist/
 ```
 
-There are two sites, English and Korean, built from one codebase. `koreaciv-en.zip` unzips to a `koreaciv-en/` folder
-and `koreaciv-ko.zip` to `koreaciv-ko/`: `web/` without the dev pages, plus `koreaciv-source.zip`: this whole project,
-minus downloads and caches, which the in-app help links to. The code is written in English; the Korean site looks every
-text up in one table, `web/i18n/ko.json` ({English: Korean}), and `web/i18n/fields.json` lists the data-file fields it
-translates. `tests/test_i18n.py` fails on any text without a Korean entry. Locally, `?lang=ko` or `?lang=en` picks the
-language. If you publish your own copy, set the site address in `web/index.html` (the
-social-card tags) and in `SITE_URL` in `web/js/app/share.js` (printed on share images).
+`dist/` holds `koreaciv-en/`, `koreaciv-ko/` and an `index.html` that links to both; GitHub Pages serves it (see
+`.github/workflows/pages.yml`). Each site is `web/` without the dev pages, plus `koreaciv-source.zip` (this project
+minus downloads and caches), which the in-app help links to. The code is written in English; the Korean site looks
+every text up in one table, `web/i18n/ko.json` ({English: Korean}), and `tests/test_i18n.py` fails on any text without
+a Korean entry. If you publish your own copy, set `SITE_URL` in `pipeline/package.py` (the social-card tags) and in
+`web/js/app/share.js` (printed on share images).
 
-To rebuild the data from the original publishers:
+To rebuild the data from the original publishers you need API keys. Copy `.env.example` to `.env` and fill in your
+KOSIS, R-ONE and SGIS keys; `.env` is never committed or packaged. Then:
 
 ```bash
 uv run python -m pipeline all          # download (cached) → process → build web/data/*.json → check
 ```
-
-The first full run downloads about 500 MB into `data/raw/` (not included in the source zip). Later runs reuse the cache.
 
 ## How it works
 
@@ -103,6 +90,7 @@ pipeline/
   sources/    one module per data source: fetch() raw files, process() → data/interim/<id>.json
   build/      builders that put the sources onto the hex map → web/data/*.json
   check.py    validates web/data against docs/DATA_CONTRACTS.md and prints a data-quality report
+  package.py  the two single-language sites and their zips
 tests/        unittest suite (standard library only)
 web/
   js/         main.js (app shell), camera, hex grid (mirrors pipeline/core/hexgrid.py),
@@ -110,29 +98,19 @@ web/
               ui/ (panels, lenses, Almanac, minimap), app/ (app API, search, sharing, URL state),
               ext/ (extensions: City View, Advisors, map layers)
   data/       the generated JSON the browser loads
+  i18n/       ko.json, the Korean translation table
   dev/        the art gallery
 docs/         DATA_CONTRACTS.md: the shape of every web/data file, shared by pipeline and browser
 ```
 
 The flow is always **source → interim → builder → web/data**:
 
-- **Sources** know nothing about hexes or the UI. Each one turns a publisher's files into tidy JSON. Any `Source`
-  subclass with a `SourceInfo` is discovered automatically.
-- **Builders** put that data onto the shared 25 km hex grid (an Albers equal-area projection). They declare
-  `REQUIRES` and `PRODUCES`, run in dependency order and are skipped when they are up to date. A builder may define
-  `check(web_dir)` to add its own lines to the data-quality report.
-- **`catalog`** writes `sources.json` from the source registry and the download manifests (URL, sha256, size and
-  date of every file). That is the Almanac's bibliography, so provenance stays accurate automatically.
+- **Sources** know nothing about hexes or the UI. Each one turns a publisher's files into tidy JSON.
+- **Builders** put that data onto the shared hex grid (an Albers equal-area projection). They declare `REQUIRES` and
+  `PRODUCES`, run in dependency order and are skipped when they are up to date.
+- **`catalog`** writes `sources.json` from the source registry and the download manifests (URL, sha256, size and date
+  of every file). That is the Almanac's bibliography.
 - **`check`** is the gate: every line is PASS, NOTE, WARN or FAIL, and any FAIL exits 1.
-
-The browser side has a small app API (`web/js/app/api.js`, documented in `docs/DATA_CONTRACTS.md`). The City View,
-the Advisors and the map layers are all **extensions** built on it, and so can anything you add:
-- `registerStaticLayer` draws into the cached map.
-- `registerOverlay` draws per frame.
-- `registerMode` and `ui.dock` give you a docked screen.
-- `addMapToggle` adds a switch to the Map menu.
-- `loadData` lazy-loads a data file.
-- `setHighlight` links a view to the map.
 
 ### Commands
 
@@ -141,96 +119,58 @@ uv run python -m pipeline list                        # sources and builders (in
 uv run python -m pipeline fetch [source …]            # download raw files (cached; --force re-downloads)
 uv run python -m pipeline process [source …]          # raw → data/interim/<source>.json
 uv run python -m pipeline build [builder …]           # interim → web/data; up-to-date builders are skipped
-uv run python -m pipeline build cities --deps         # …also run the builders `cities` depends on
 uv run python -m pipeline build --force               # rebuild everything
 uv run python -m pipeline check                       # validate web/data + data-quality report (exit 1 on FAIL)
 uv run python -m pipeline all [--offline]             # fetch + process + build + check
 uv run python -m pipeline serve [--port 8765]         # serve web/
-uv run python -m pipeline package                     # koreaciv-en.zip + koreaciv-ko.zip: the sites, with the source inside
+uv run python -m pipeline package                     # the two sites, with the source inside
 uv run python -m unittest discover -s tests           # tests
 ```
 
-`--offline` never touches the network: it uses the newest complete cached release of each source.
-
-### Adding a data source
-
-1. Create `pipeline/sources/<name>.py` with a `Source` subclass. Give it a `SourceInfo` (title, publisher,
-   license, description, what it's used for), a `fetch()` that calls `self.download(url, filename)`, and a
-   `process()` that returns a dict.
-2. Use it from a builder: extend an existing one or add a module to `pipeline/build/` with `REQUIRES`, `PRODUCES`
-   and `build()`. A new lens is just another entry in `lenses.json`. Document any new file shape in
-   `docs/DATA_CONTRACTS.md`.
-3. Run `uv run python -m pipeline fetch <name> && uv run python -m pipeline process <name> && uv run python -m pipeline build --deps <builder> && uv run python -m pipeline check`.
-
 ## Data sources
 
-All are public and none needs an API key: 31 sources in all. The Almanac (open it from the top bar) lists the exact
-files, URLs, checksums and caveats.
+22 sources. The Almanac (open it from the top bar) lists the exact files, URLs, checksums and caveats.
 
 | Source | Publisher | Used for |
 |---|---|---|
-| Cartographic boundaries 2023, 1:20M | U.S. Census Bureau | Land vs. water, state borders, county lookup |
-| Gazetteer 2024 | U.S. Census Bureau | City locations, county land area |
-| CBSA delineation files, July 2023 | Census / OMB | Metro member counties, principal cities |
-| American Community Survey 1-year (2025) | U.S. Census Bureau | City and state yields and panels, citizens, the national top bar |
-| American Community Survey 5-year (2024) | U.S. Census Bureau | County lenses, veterans |
-| Population estimates (vintage 2025) | U.S. Census Bureau | Population growth, yearly metro population |
-| CAGDP2, GDP by county and industry | Bureau of Economic Analysis | Gold yield (GDP), GDP by industry |
-| ETOPO1 via ERDDAP | NOAA NCEI | Relief, hill-shading, ocean depth |
-| NLCD 2021 | USGS / MRLC | Land cover |
-| Natural Earth 1:50m and 1:10m | Natural Earth | Neighbouring countries, lakes, rivers, roads, railroads |
-| EIA-860M generator inventory | Energy Information Administration | Power plants |
-| Mine-level coal production | Energy Information Administration | Coal mines |
-| Mines data set | Mine Safety and Health Administration | Mine locations, metal mines |
-| Tight oil & shale gas plays | Energy Information Administration | Oil and gas resources |
-| QCEW annual averages by county | Bureau of Labor Statistics | Districts and city-type badges |
-| Principal Ports of the United States | U.S. Army Corps of Engineers | Ports |
-| Enplanements, all-cargo data, NASR | Federal Aviation Administration | Airports |
-| Freight Analysis Framework FAF5 | FHWA / BTS | Trade routes |
-| MIRTA installations and ranges, FY2025 | Department of Defense | Forts, restricted ground |
-| Personnel by duty state | Defense Manpower Data Center | Troops by state |
-| Defense Spending by State | DoD Office of Local Defense Community Cooperation | Defense dollars by state |
-| Park boundaries; Visitor Use Statistics | National Park Service | Park wonders, protected land |
-| National Historic Landmarks | National Park Service | Landmark wonders |
-| IPEDS directory and enrollment | NCES, Department of Education | Universities |
-| HERD Survey | National Science Foundation (NCSES) | Universities ranked by R&D |
-| 2020 U.S. Religion Census | ASARB, distributed by ARDA | Faith lenses |
-| PLACES county data | CDC | Wellbeing lens |
-| Disaster Declarations Summaries | FEMA (OpenFEMA) | Disasters lens |
-| Billion-Dollar Weather and Climate Disasters | NOAA NCEI | Billion-dollar disasters by state |
+| Resident registration population; population by single year of age | Ministry of the Interior and Safety (via KOSIS) | Population, growth, density, median age, ageing, extinction risk |
+| Births and total fertility rate | Statistics Korea (via KOSIS) | Fertility lens |
+| Population and Housing Census | Statistics Korea (via KOSIS) | Homeownership and university graduates |
+| Citizens of each si-gun-gu (occupation, commuting, education, households) | Statistics Korea (via KOSIS) | City View citizens |
+| Gross regional domestic product (GRDP) | Statistics Korea (via KOSIS) | Gold yield, GDP by industry |
+| Regional Employment Survey | Statistics Korea (via KOSIS) | Employment, unemployment, Food yield |
+| Establishment Labor Survey | Ministry of Employment and Labor (via KOSIS) | Production, Science and Culture yields |
+| Foreign residents of local governments | Ministry of the Interior and Safety (via KOSIS) | Foreign residents lens |
+| Year-end settlement of wage income | National Tax Service (via KOSIS) | Wages lens |
+| Natural disaster damage by province | Ministry of the Interior and Safety (via KOSIS) | Disasters (Culture advisor) |
+| National park visitors | Korea National Park Service (via KOSIS) | National park wonders |
+| Power plants by capacity | KEPCO (via KOSIS) | Power plants, Energy advisor |
+| Airport traffic; ship arrivals by port | Korea Airports Corporation; Ministry of Oceans and Fisheries (via KOSIS) | Airports and ports |
+| Housing price and rent statistics (R-ONE) | Korea Real Estate Board | Home prices, rents, home-price change lens |
+| Census on Establishments, via SGIS | Statistics Korea | City View districts |
+| Administrative-dong boundaries | Statistics Korea SGIS, processed by vuski/admdongkor | Land vs. water, province borders, si-gun-gu lookup |
+| ESA WorldCover 2021 | European Space Agency | Land cover |
+| ETOPO 2022 | NOAA NCEI | Relief, hill-shading, ocean depth |
+| Natural Earth 1:10m | Natural Earth | Foreign land, lakes, rivers, roads, railways |
+| Wikidata, queried through QLever | Wikimedia Foundation; University of Freiburg | Locations of plants, ports, airports, parks and World Heritage sites |
 
 ### Reading the map honestly
 
-The map is drawn to be fun, but the numbers are real, so it is worth knowing where the game metaphor stops:
-
-- **Yields are names given to real figures.** Gold is GDP. Food, Production, Science and Culture are job counts by
-  industry, counted where people live.
-- **Positions are schematic.** Each hex is about 1,600 km² and shows the place it covers. District plaques show
-  what a metro specialises in, not where in the metro those jobs are. Roads and rail are generalised line work.
-- **Missing data stays missing:** it is null, never 0. Where a publisher suppresses a figure, the map says so or
-  marks the estimate (≈).
-- **Selections are rules, not opinions.** Wonders, forts and trade routes are picked by rules that are published
-  inside the data files and shown in the app.
-- **Every lens states its caveat.** For example, the Religion Census counts congregations' adherents, not what
-  residents believe, and covers about half the population.
+- **Yields are names given to real figures.** Gold is GRDP. Food, Production, Science and Culture are job counts by
+  industry.
+- **Positions are schematic.** Each hex is about 65 km² and shows the place it covers. District plaques show what a
+  city specialises in, not where those jobs are.
+- **Missing data stays missing:** it is null, never 0. Where a publisher withholds a figure, the map says so. Fields
+  with no Korean source are left out rather than shown empty.
+- **Selections are rules, not opinions.** Wonders and resources are picked by rules published inside the data files
+  and shown in the app.
 
 ### Credits and terms
 
-The code is MIT-licensed (see [LICENSE](LICENSE)). That licence covers the code only, not the data. Most of the
-data comes from U.S. federal agencies and is in the public domain. Natural Earth is public domain. The faith lenses
-are figures derived from the 2020 U.S. Religion Census (© 2022 ASARB). They are used under the ARDA usage terms,
-which ask for credit to the Association of Statisticians of American Religious Bodies and the Association of
-Religion Data Archives. Please keep that credit if you reuse them.
+The code is MIT-licensed (see [LICENSE](LICENSE)), as is the usaciv code it is adapted from. That licence covers the
+code only, not the data. KOSIS, SGIS and R-ONE statistics are used under their publishers' reuse terms (KOGL Type 1
+where stated); the boundaries are CC BY 4.0 (vuski/admdongkor); ESA WorldCover is CC BY 4.0; ETOPO and Natural Earth
+are public domain; Wikidata is CC0. The Almanac gives each source's exact terms.
 
-The look is inspired by turn-based 4X strategy games, but every glyph, icon and texture here is original and drawn
-in code. This project is not affiliated with or endorsed by any game publisher.
-
-## Ideas
-
-- A county-level elections lens.
-- Alaska and Hawaii insets, so the whole country is on the map.
-- USDA crops as agricultural resources.
-- A county "Specialisation" lens from `districts.json`.
-- A time slider: yearly population (2020 onwards) is already in `cities.json`, and BEA has GDP history.
-
-Forks and experiments are welcome.
+The look is inspired by turn-based 4X strategy games, but every glyph, icon and texture here is original and drawn in
+code. This project is not affiliated with or endorsed by any game publisher.
